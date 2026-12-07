@@ -392,6 +392,15 @@
   .modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;max-width:640px;width:100%;max-height:85vh;overflow:auto;box-shadow:0 24px 60px -20px rgba(21,26,36,.45)}
   .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:6px}
   .modal-head h3{margin:0;font-size:17px}
+  /* The add-app form. One column: seven short fields read faster down the page
+     than wrapped across it, and the modal is already narrow. */
+  .addapp-form{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+  .addapp-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+  .addapp-form input,.addapp-form select{font:inherit;font-size:13px;color:var(--txt);background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+  .addapp-form input:focus,.addapp-form select:focus{outline:none;border-color:var(--accent)}
+  .addapp-form .req{color:var(--danger);font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
   .modal-close{background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;padding:2px 6px}
   .modal-meta{color:var(--muted);font-size:12.5px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px}
   .modal-meta b{color:var(--txt)}
@@ -702,6 +711,7 @@
         <div class="grow"></div>
         <span class="chip" id="rowCount"></span>
         <button class="btn ghost hidden" id="monthWindowBtn"></button>
+        <button class="btn ghost admin-only" id="addAppBtn">＋ Add app</button>
         <button class="btn ghost" id="exportBtn">⬇ Export</button>
       </div>
       <div class="ov" id="appsOverview"></div>
@@ -731,6 +741,42 @@
         </div>
         <div id="modalInvoiceStatus" class="cap"></div>
         <div id="modalInvoiceList" class="invoice-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="addAppOverlay">
+    <div class="modal" style="max-width:560px">
+      <div class="modal-head">
+        <h3>＋ Add an application</h3>
+        <button class="modal-close" id="addAppClose">✕</button>
+      </div>
+      <div class="cap">A new row in the Spendings sheet, directly above the Total row, and the same row in the Invoices tracker so its months can be ticked. The month figures stay empty — they come from the invoices, or you can type one into the breakdown afterwards.</div>
+      <div class="addapp-form">
+        <label>Application name <span class="req">required</span>
+          <input id="aaName" placeholder="e.g. Linear" maxlength="120" autocomplete="off" />
+        </label>
+        <label>Department<input id="aaDept" placeholder="e.g. Product" maxlength="60" autocomplete="off" /></label>
+        <label>POC<input id="aaPoc" placeholder="Who owns it" maxlength="60" autocomplete="off" /></label>
+        <label>Recurring / Onetime
+          <select id="aaRecurring">
+            <option value="Recurring">Recurring</option>
+            <option value="Onetime">Onetime</option>
+          </select>
+        </label>
+        <label>Frequency
+          <select id="aaCycle">
+            <option>Monthly</option><option>Quarterly</option><option>Half Yearly</option>
+            <option>Yearly</option><option>One-time</option>
+          </select>
+        </label>
+        <label>Renewal date<input id="aaRenewal" placeholder="as the sheet writes it, e.g. 9th of every month" maxlength="40" autocomplete="off" /></label>
+        <label>Payment method<input id="aaPay" placeholder="e.g. US Debit Card" maxlength="60" autocomplete="off" /></label>
+      </div>
+      <div id="aaStatus" class="cap" style="margin-top:10px"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="aaCancel">Cancel</button>
+        <button class="btn primary" id="aaSave">Add to the sheet</button>
       </div>
     </div>
   </div>
@@ -4316,6 +4362,90 @@ $('#actKind').onchange = (e) => { actKind = e.target.value; renderActivity(); };
 $('#actWho').onchange  = (e) => { actWho  = e.target.value; renderActivity(); };
 $('#actSearch').oninput = (e) => { actQuery = e.target.value; renderActivity(); };
 $('#actRefresh').onclick = () => { actData = null; loadActivity(true); };
+
+/* ---------------- adding an app row ----------------
+   A new row in the Spendings sheet, above the Total row, and the same row in
+   the Invoices tracker. Two steps, like every other write from here: the
+   server plans it and says where the row will go and what it will hold, and
+   nothing is written until that has been read and confirmed.
+
+   The name is the one field nothing can change afterwards — the archive's
+   folders, the filing rules, the locks and the audit log all join on it — so
+   the plan step is where a clash with an existing row is caught. */
+const aaFields = () => ({
+  name: $('#aaName').value.trim(),
+  dept: $('#aaDept').value.trim(),
+  poc: $('#aaPoc').value.trim(),
+  recurring: $('#aaRecurring').value,
+  cycle: $('#aaCycle').value,
+  renewalDate: $('#aaRenewal').value.trim(),
+  paymentMethod: $('#aaPay').value.trim(),
+});
+
+function openAddApp(){
+  for (const id of ['#aaName','#aaDept','#aaPoc','#aaRenewal','#aaPay']) $(id).value = '';
+  $('#aaRecurring').value = 'Recurring';
+  $('#aaCycle').value = 'Monthly';
+  $('#aaStatus').textContent = '';
+  $('#addAppOverlay').classList.add('show');
+  $('#aaName').focus();
+}
+const closeAddApp = () => $('#addAppOverlay').classList.remove('show');
+
+async function aaPost(body){
+  const res = await fetch('/api/amounts', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ action:'add-app', ...body }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.error) throw new Error(json.error || `HTTP ${res.status}`);
+  return json;
+}
+
+$('#addAppBtn') && ($('#addAppBtn').onclick = openAddApp);
+$('#addAppClose').onclick = closeAddApp;
+$('#aaCancel').onclick = closeAddApp;
+$('#addAppOverlay').addEventListener('click', e => { if (e.target.id === 'addAppOverlay') closeAddApp(); });
+$('#aaName').addEventListener('keydown', e => { if (e.key === 'Enter') $('#aaSave').click(); });
+
+$('#aaSave').onclick = async () => {
+  const btn = $('#aaSave'), orig = btn.textContent;
+  const fields = aaFields();
+  if (!fields.name){ $('#aaStatus').innerHTML = '<span style="color:var(--danger)">An application name is required.</span>'; $('#aaName').focus(); return; }
+  btn.disabled = true; btn.textContent = 'Checking…';
+  $('#aaStatus').textContent = '';
+  try{
+    const plan = await aaPost(fields);
+    const lines = [
+      `Add "${plan.name}" to ${plan.sheet} as row ${plan.at}, directly above the Total row.`,
+      '',
+      ...plan.cells.map(c => `  ${c.label}: ${c.value}`),
+    ];
+    if (plan.skipped.length){
+      lines.push('', 'Not written — the sheet has no column for:');
+      plan.skipped.forEach(sk => lines.push(`  ${sk.label}: ${sk.value}`));
+    }
+    lines.push('', 'The month figures stay empty, and the Total row\'s sums are rewritten to cover the new row.');
+    if (!confirm(lines.join('\n'))) { btn.disabled = false; btn.textContent = orig; return; }
+
+    btn.textContent = 'Adding…';
+    const done = await aaPost({ ...fields, apply: true });
+    const after = [`Added "${done.name}" as row ${done.row} of ${done.sheet}.`];
+    if (!done.landed) after.push('', 'The row was written but could not be read back — open the sheet and check it before relying on this.');
+    if (done.totalsRepaired.length) after.push(`Rewrote the Total row for ${done.totalsRepaired.length} month${done.totalsRepaired.length===1?'':'s'}.`);
+    if (done.totalsFailed.length) after.push(`Could not rewrite ${done.totalsFailed.length} month total(s) — run Check Totals.`);
+    after.push(done.tracker.added
+      ? 'Added the same row to the Invoices tracker.'
+      : `The Invoices tracker row was not added (${done.tracker.why}) — its months cannot be ticked until it is there.`);
+    closeAddApp();
+    alert(after.join('\n'));
+    await syncFromApi(true);
+  }catch(err){
+    $('#aaStatus').innerHTML = `<span style="color:var(--danger)">${err.message}</span>`;
+  }finally{
+    btn.disabled = false; btn.textContent = orig;
+  }
+};
 
 // Last, deliberately: showPage reads state (`charts`, `loginRows`) that `let`
 // declares further down this script, and calling it any earlier dies in the
