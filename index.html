@@ -706,6 +706,7 @@
       </div>
       <div class="filters">
         <select id="fType"><option value="">All records</option><option>Apps</option><option>Laptops</option></select>
+        <select id="fStage" title="Cancelled is whatever the sheet's renewal cell says is over"><option value="">All stages</option><option value="live">Hide cancelled</option><option value="active">Active only</option><option value="ended">Cancelled only</option></select>
         <select id="fDept"></select>
         <input id="fSearch" placeholder="Search name / POC…" />
         <div class="grow"></div>
@@ -1967,7 +1968,7 @@ function setupTable(all){
   const depts=[...new Set(all.map(r=>r.dept))].sort();
   ALL_MONTHS = monthRange([...new Set(all.filter(r=>r.month).map(r=>r.month))].sort(), realMonthKey());
   $('#fDept').innerHTML = '<option value="">All departments</option>'+depts.map(d=>`<option>${d}</option>`).join('');
-  ['#fType','#fDept'].forEach(s=>$(s).onchange=draw);
+  ['#fType','#fStage','#fDept'].forEach(s=>$(s).onchange=draw);
   $('#fSearch').oninput = draw;
 
   renderHead();
@@ -2105,10 +2106,17 @@ function breakdownTotals(rows, months){
 function draw(){
   const all=window.MODEL||[];
   const t=$('#fType').value, d=$('#fDept').value, q=$('#fSearch').value.toLowerCase();
+  const stage=($('#fStage')||{}).value||'';
   // The whole sheet, for anything that must not move when a filter does.
   window.PIVOT_ALL = buildPivot(all, {});
   let pivoted = (t || d || q) ? buildPivot(all, { t, d, q }) : window.PIVOT_ALL.slice();
   const rate = runRateMap(all);
+  // A stage is read off the assembled app, not off a sheet row, so it narrows
+  // the pivot rather than the rows going into it.
+  const beforeStage = pivoted.length;
+  pivoted = filterByStage(pivoted, stage, rate);
+  const hiddenByStage = beforeStage - pivoted.length;
+  const filtered = !!(t || d || q || stage);
 
   pivoted.sort((a,b)=>{
     // Stage and renewal are not columns of their own — they are read off the
@@ -2163,7 +2171,7 @@ function draw(){
   $('#tbl tfoot').innerHTML = pivoted.length ? `<tr>
     <td></td><td class="stickycol foot-lbl">Total</td>
     <td colspan="4" class="foot-lbl">${pivoted.length} app${pivoted.length===1?'':'s'}${
-      (t||d||q) ? ' matching' : ''}</td>
+      filtered ? ' matching' : ''}</td>
     ${months.map(m=>{
       const partial = m === realMonthKey();
       return `<td class="num${partial?' mtd-col':''}" title="${monthLabel(m)}: ${fmtUSD(foot.byMonth[m])} across ${foot.countByMonth[m]} app${foot.countByMonth[m]===1?'':'s'}${partial?' — still being billed, so this is the month so far':''}">${
@@ -2187,7 +2195,8 @@ function draw(){
   }).join('') || '<div class="cap" style="text-align:center;padding:20px">No matching records</div>';
 
   const sum = pivoted.reduce((s,g)=>s+windowedTotal(g, months),0);
-  $('#rowCount').textContent = `${pivoted.length} apps · ${fmtUSD(sum)}`;
+  $('#rowCount').textContent = `${pivoted.length} apps · ${fmtUSD(sum)}`
+    + (hiddenByStage ? ` · ${hiddenByStage} hidden` : '');
   window.PIVOTED = pivoted;
   drawOverview(pivoted, all, rate);
   renderChange();
@@ -2259,6 +2268,22 @@ function appStatus(g, rate){
 // money. This is the order worth reading: still live first, dead last. Both
 // tables sort by it, for the same reason they share appStatus.
 const STAGE_ORDER = ['active', 'lapsed', 'once', 'ended', 'none'];
+
+// Hiding a row is not the same as the row not existing: a cancelled app's past
+// months are real money, and dropping them from the footer without saying so
+// would make the table quietly disagree with the sheet. So the filter is one
+// of the filters — it narrows the rows, the footer and the export together,
+// the way department and search already do — and the chip beside it says how
+// many rows it is holding back.
+const STAGE_FILTERS = {
+  live:   (st) => st !== 'ended',
+  active: (st) => st === 'active',
+  ended:  (st) => st === 'ended',
+};
+function filterByStage(pivoted, stage, rate){
+  const keep = STAGE_FILTERS[stage];
+  return keep ? pivoted.filter(g => keep(appStatus(g, rate)[0])) : pivoted;
+}
 const stageRank = (st) => {
   const i = STAGE_ORDER.indexOf(st && st[0]);
   return i === -1 ? STAGE_ORDER.length : i;
@@ -2554,6 +2579,8 @@ function routeQuery(){
   if (search) q.set('q', search);
   if (dept) q.set('dept', dept);
   if (type) q.set('type', type);
+  const stage = ($('#fStage') || {}).value || '';
+  if (stage) q.set('stage', stage);
   const s = q.toString();
   return s ? '?' + s : '';
 }
@@ -2607,6 +2634,7 @@ function applyRouteParams(params){
   set('#sideSearch', params.get('q') || '');
   set('#fDept', params.get('dept') || '');
   set('#fType', params.get('type') || '');
+  set('#fStage', params.get('stage') || '');
 }
 
 /* ---------------- sidebar, and the same nav for narrow screens ---------------- */
