@@ -545,7 +545,7 @@
 
     <div class="card" id="renewalsCard" data-page="renewals" style="order:5">
       <h3>📅 Upcoming Renewals</h3>
-      <div class="cap">Yearly renewals in the next 6 months, and every monthly renewal in the current month, with expected cost (click a row for full detail)</div>
+      <div class="cap" id="renewalsCap">Yearly renewals in the next 6 months, and every monthly renewal in the current month, with expected cost (click a row for full detail)</div>
       <div class="tabs" id="renewalTabs">
         <button class="tab-btn active" data-tab="yearly" id="renewTabYearly">Yearly</button>
         <button class="tab-btn" data-tab="monthly" id="renewTabMonthly">Monthly</button>
@@ -1047,7 +1047,11 @@ function renderRenewals(all){
   }
   const apps = [...byName.values()];
   const today = new Date(); today.setHours(0,0,0,0);
-  const monthEnd = new Date(today.getFullYear(), today.getMonth()+1, 0);
+  // A monthly renewal happens every month, so the month it is listed under
+  // follows the view: this one normally, and December of a year that has
+  // finished — a page headed 2026 should not be scheduling into 2027.
+  const [vy, vm] = viewMonthKey(0).split('-').map(Number);
+  const monthEnd = new Date(vy, vm, 0);
 
   const items = apps.map(a=>{
     const p = parseRenewal(a.renewalDate);
@@ -1057,7 +1061,7 @@ function renderRenewals(all){
       // month" is this month's — parseRenewal rolls past a day already gone,
       // which would hide it from the current month entirely.
       const day = Math.min(p.date.getDate(), monthEnd.getDate());
-      const date = new Date(today.getFullYear(), today.getMonth(), day);
+      const date = new Date(vy, vm - 1, day);
       return { name:a.name, dept:a.dept, recurring:true, date,
                days: Math.round((date - today)/86400000), cost:a.amt };
     }
@@ -1074,20 +1078,36 @@ function drawRenewalsTab(){
   // Monthly: every recurring renewal in the current month, including ones whose
   // day has already passed — the point is the month's whole schedule.
   // Yearly: dated renewals still ahead, out to six months.
+  // With a year chosen the horizon IS that year: every dated renewal falling
+  // inside it, not the next six months from today. In a year that has
+  // finished those have all happened — which is the useful read, since a cell
+  // still holding a 2026 date is one nobody rolled forward.
+  const dated = x => !x.recurring;
   const items = (renewalsTab === 'monthly'
     ? all.filter(x => x.recurring)
-    : all.filter(x => !x.recurring && x.days >= 0 && x.days <= RENEWAL_HORIZON_DAYS)
+    : VIEW_YEAR
+      ? all.filter(x => dated(x) && x.date.getFullYear() === +VIEW_YEAR)
+      : all.filter(x => dated(x) && x.days >= 0 && x.days <= RENEWAL_HORIZON_DAYS)
   ).sort((a,b) => a.days - b.days);
+
+  // A countdown to a date in a year that is over is noise on every row, and
+  // the row already carries the date itself.
+  const countdown = !yearIsPast();
+  const [ay, am] = viewMonthKey(0).split('-').map(Number);
+  const monthName = new Date(ay, am - 1, 1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  $('#renewalsCap').textContent = VIEW_YEAR
+    ? `Every renewal dated in ${VIEW_YEAR}, and the monthly ones, with expected cost (click a row for full detail)`
+    : 'Yearly renewals in the next 6 months, and every monthly renewal in the current month, with expected cost (click a row for full detail)';
 
   const el = $('#renewalsList');
   if (!items.length){
     el.innerHTML = `<div class="cap" style="padding:8px 4px">${renewalsTab==='monthly'
       ? 'No monthly renewals in the sheet.'
+      : VIEW_YEAR ? `No dated renewal in the sheet falls in ${VIEW_YEAR}.`
       : 'No yearly renewals in the next 6 months.'}</div>`;
     return;
   }
 
-  const monthName = new Date().toLocaleDateString('en-US',{month:'long',year:'numeric'});
   const total = items.reduce((s,x)=>s+(x.cost||0),0);
   // An expected total is only as complete as the charges behind it. Four
   // renewals totalling $3,174 read as the whole exposure while one of them had
@@ -1098,10 +1118,12 @@ function drawRenewalsTab(){
     : (unpriced ? ` · ${unpriced} with no charge on record to price ${unpriced===1?'it':'them'}` : '');
   const head = renewalsTab === 'monthly'
     ? `${items.length} renewal${items.length===1?'':'s'} in ${monthName}${value}`
-    : `${items.length} renewal${items.length===1?'':'s'} in the next 6 months${value}`;
+    : VIEW_YEAR
+      ? `${items.length} renewal${items.length===1?'':'s'} dated in ${VIEW_YEAR}${value}`
+      : `${items.length} renewal${items.length===1?'':'s'} in the next 6 months${value}`;
 
   el.innerHTML = `<div class="cap" style="padding:2px 4px 8px">${head}</div>` + items.map(x=>{
-    const past = x.days < 0;
+    const past = countdown && x.days < 0;
     const urgency = past ? 'ok' : (x.days<=7 ? 'danger' : (x.days<=30 ? 'warn' : 'ok'));
     const when = x.date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
     const label = past ? `${Math.abs(x.days)}d ago` : (x.days===0 ? 'today' : x.days+'d');
@@ -1110,7 +1132,7 @@ function drawRenewalsTab(){
       <div class="renewal-when">
         <span class="renewal-cost">${x.cost?fmtUSD(x.cost):'—'}</span>
         <span class="cap">${when}</span>
-        <span class="pill ${urgency}">${label}</span>
+        ${countdown ? `<span class="pill ${urgency}">${label}</span>` : ''}
       </div>
     </div>`;
   }).join('');
