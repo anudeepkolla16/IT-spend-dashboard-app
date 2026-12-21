@@ -163,6 +163,10 @@
   .chip{display:inline-block;background:var(--chip);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600}
   .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
   select,.filters input,input[data-month],input[data-amount]{background:var(--panel);border:1px solid var(--line2);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:12.5px;font-family:inherit}
+  /* The year lens: a header control, and the line that says it is on. */
+  #yearSel{font-weight:600;padding:8px 10px}
+  #yearSel:not([value=""]){border-color:var(--accent)}
+  #yearNote{color:var(--accent-ink)}
   select:focus,input:focus,textarea:focus{outline:2px solid rgba(42,120,214,.35);outline-offset:1px;border-color:var(--accent)}
   .hidden{display:none}
   /* Controls that change the sheet or the archive. Hidden unless the signed-in
@@ -492,9 +496,10 @@
 <header class="topbar" id="top">
   <div>
     <h1 id="pageTitle">Overview</h1>
-    <div class="sub" id="pageSub">Apps, subscriptions and hardware · from the SharePoint sheet · all figures in $ (USD)</div>
+    <div class="sub"><b id="yearNote" class="hidden"></b><span id="pageSub">Apps, subscriptions and hardware · from the SharePoint sheet · all figures in $ (USD)</span></div>
   </div>
   <div class="grow"></div>
+  <select id="yearSel" title="Scope every spend figure on every page to one calendar year"><option value="">All years</option></select>
   <button class="btn ghost maint-toggle admin-only" id="maintToggle" aria-expanded="false">⋯ Maintenance</button>
   <div class="toolbar admin-only" id="toolbar">
     <button class="btn ghost" id="fixTotalsBtn">🧮 Check Totals</button>
@@ -875,6 +880,96 @@ function realMonthKey(offset){
   const d = new Date();
   d.setMonth(d.getMonth() + (offset||0));
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+
+/* ---------------- the year being looked at ----------------
+   The sheet is one worksheet that keeps gaining month columns, so by the
+   middle of 2027 "total spend" spans two years and means nothing to anyone
+   reading it. The year selector in the header is the lens: pick a year and
+   every spend figure on every page is that year's.
+
+   It is implemented in two places and nowhere else:
+
+     1. build() keeps only that year's rows, so everything downstream — the
+        KPI tiles, the charts, the pivot, the vendor rollup, the checklist —
+        is scoped without knowing the filter exists.
+     2. viewMonthKey() moves "now" to the end of the chosen year.
+
+   The second is what makes the trailing measures work. Run-rate is the last
+   three complete months, "vs previous month" is the last two, the donut is
+   the last twelve: anchored to the real clock, a 2026 view opened in 2027
+   would find none of them and every app would read "Never charged". Anchored
+   to December 2026, they read the end of that year — and a twelve-month
+   window becomes exactly the calendar year, which is the figure finance
+   wants anyway.
+
+   For the current year the anchor stays the real month, so nothing about
+   today's behaviour changes. */
+const VIEW_YEAR_KEY = 'saras.viewYear';
+let VIEW_YEAR = '';
+try { VIEW_YEAR = localStorage.getItem(VIEW_YEAR_KEY) || ''; } catch(e){}
+const yearEnd = () => `${VIEW_YEAR}-12`;
+// True once the chosen year is behind us, which is when the anchor moves.
+const yearIsPast = () => !!VIEW_YEAR && realMonthKey(0) > yearEnd();
+const inViewYear = (month) => !VIEW_YEAR || String(month||'').slice(0,4) === VIEW_YEAR;
+
+function viewMonthKey(offset){
+  if (!yearIsPast()) return realMonthKey(offset);
+  return addMonths(yearEnd(), offset || 0);
+}
+
+// What the spend on screen covers, for every label that would otherwise say
+// "the last 12 months" — which is only true when no year is chosen.
+function periodLabel(){
+  if (!VIEW_YEAR) return 'the last 12 months';
+  return yearIsPast() ? VIEW_YEAR : `${VIEW_YEAR} so far`;
+}
+// The year's own name on a tile, with "to date" only while it is running.
+const yearLabel = (suffix) => yearIsPast() ? VIEW_YEAR : `${VIEW_YEAR} ${suffix}`;
+
+// viewMonthKey is where the offsets are counted from, so in a finished year it
+// is that December: viewMonthKey(-11) is then January and a twelve-month
+// window is the calendar year. But December has FINISHED, and anything asking
+// "is this month still being billed" would otherwise grey it out, leave it out
+// of the run-rate, and draw it dashed. For those questions "now" is the month
+// after the year ends — which is the real month whenever no year is chosen, so
+// nothing about the normal view changes.
+const closingKey = () => yearIsPast() ? addMonths(yearEnd(), 1) : realMonthKey(0);
+// The last month that has finished, and whether one is still being billed.
+const lastClosedMonth = () => addMonths(closingKey(), -1);
+const isPartialMonth = (m) => m === closingKey();
+
+function setViewYear(y){
+  VIEW_YEAR = y || '';
+  try { VIEW_YEAR ? localStorage.setItem(VIEW_YEAR_KEY, VIEW_YEAR) : localStorage.removeItem(VIEW_YEAR_KEY); } catch(e){}
+}
+
+function renderYearSel(years){
+  // A year held over from a previous visit that the sheet no longer has would
+  // filter every row away and leave a blank dashboard with nothing to say why.
+  // Checked before the control is looked for, because build() narrows the rows
+  // on the back of this call whether the control is on the page or not.
+  if (VIEW_YEAR && !years.includes(VIEW_YEAR)) setViewYear('');
+  const el = $('#yearSel');
+  if (!el) return;
+  const sig = years.join(',');
+  if (el.dataset.years !== sig){
+    el.innerHTML = '<option value="">All years</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
+    el.dataset.years = sig;
+  }
+  el.value = VIEW_YEAR;
+  el.onchange = () => { setViewYear(el.value); build(); };
+  renderYearNote();
+}
+
+// One line, on every page, saying the figures are not the whole sheet. The
+// selector alone is too easy to miss, and a 2026 total read as all-time is
+// the mistake this whole feature could cause.
+function renderYearNote(){
+  const el = $('#yearNote');
+  if (!el) return;
+  el.classList.toggle('hidden', !VIEW_YEAR);
+  el.textContent = VIEW_YEAR ? `Showing ${VIEW_YEAR} only · ` : '';
 }
 // Months per billing cycle, from the sheet's FREQUENCY column.
 //
@@ -1406,7 +1501,17 @@ $('#exportBtn').onclick = () => {
 
 /* ---------------- build model + render ---------------- */
 function build(){
-  const all = appRows.map(x => ({...x, usd: x.amt}));
+  // The year list comes from every row the sheet has, not from the rows the
+  // filter leaves behind — otherwise choosing 2026 would remove 2027 from the
+  // menu and there would be no way back.
+  // Only years that have begun. The sheet carries budget figures for months
+  // still ahead, and a year made entirely of them has no spend to report: the
+  // tiles would read $0 beside a breakdown full of numbers. Those months are
+  // already reported, as "budgeted ahead", under All years.
+  const thisYear = realMonthKey(0).slice(0,4);
+  renderYearSel([...new Set(appRows.map(r => String(r.month||'').slice(0,4)).filter(Boolean))]
+    .filter(y => y <= thisYear).sort());
+  const all = appRows.filter(x => inViewYear(x.month)).map(x => ({...x, usd: x.amt}));
   window.MODEL = all;
   renderKPIs(all);
   renderRenewals(all);
@@ -1446,13 +1551,13 @@ function spendIn(rows, test){
   for (const r of rows || []) if (r.month && test(r.month)) sum += (r.usd || 0);
   return sum;
 }
-function actualSpend(rows, todayKey){ const t = todayKey || realMonthKey(0); return spendIn(rows, m => m <= t); }
-function closedSpend(rows, todayKey){ const t = todayKey || realMonthKey(0); return spendIn(rows, m => m < t); }
-function mtdSpend(rows, todayKey){ const t = todayKey || realMonthKey(0); return spendIn(rows, m => m === t); }
-function plannedSpend(rows, todayKey){ const t = todayKey || realMonthKey(0); return spendIn(rows, m => m > t); }
+function actualSpend(rows, todayKey){ const t = todayKey || viewMonthKey(0); return spendIn(rows, m => m <= t); }
+function closedSpend(rows, todayKey){ const t = todayKey || viewMonthKey(0); return spendIn(rows, m => m < t); }
+function mtdSpend(rows, todayKey){ const t = todayKey || viewMonthKey(0); return spendIn(rows, m => m === t); }
+function plannedSpend(rows, todayKey){ const t = todayKey || viewMonthKey(0); return spendIn(rows, m => m > t); }
 // Rows whose month has been billed — every chart that shows "spend" uses these,
 // so none of them counts a budget as money out the door.
-const billedRows = (rows, todayKey) => (rows || []).filter(r => r.month && r.month <= (todayKey || realMonthKey(0)));
+const billedRows = (rows, todayKey) => (rows || []).filter(r => r.month && r.month <= (todayKey || viewMonthKey(0)));
 function latestRowsPerApp(apps){
   const byApp = {};
   apps.forEach(a => { if (!byApp[a.name] || a.month > byApp[a.name].month) byApp[a.name]=a; });
@@ -1462,7 +1567,7 @@ function latestRowsPerApp(apps){
 // figures pre-filled for future months, and those aren't real "latest charges" to
 // annualize a run-rate from (e.g. a one-off high August estimate shouldn't dominate).
 function latestActualRowsPerApp(apps){
-  const todayKey = realMonthKey(0);
+  const todayKey = viewMonthKey(0);
   return latestRowsPerApp(apps.filter(a => a.month <= todayKey));
 }
 function monthsBetween(fromKey, toKey){
@@ -1496,7 +1601,7 @@ const CANCELLED_RE = /\bcanc\w*l\w*d\b|\bterminated\b|\bended\b/i;
 const isCancelled = (renewalText) => CANCELLED_RE.test(String(renewalText || ''));
 
 function trailingRunRateByApp(apps, today){
-  const todayKey = today || realMonthKey(0);
+  const todayKey = today || closingKey();
   const window = [addMonths(todayKey, -3), addMonths(todayKey, -2), addMonths(todayKey, -1)];
   const byApp = {};
   apps.forEach(r => {
@@ -1540,7 +1645,7 @@ function renderKPIs(all){
   const apps = all.filter(r=>r.kind==='Apps'), laps = all.filter(r=>r.kind==='Laptops');
   const totals = monthTotals(all);
   const months = Object.keys(totals).sort();
-  const thisKey = realMonthKey(0), prevKey = realMonthKey(-1);
+  const thisKey = viewMonthKey(0), prevKey = viewMonthKey(-1);
   const hasThisMonth = Object.prototype.hasOwnProperty.call(totals, thisKey);
   const toDate = actualSpend(all, thisKey);
   const planned = plannedSpend(all, thisKey);
@@ -1562,7 +1667,7 @@ function renderKPIs(all){
   // against a whole August read as a 62% saving, in green, on the 16th. The
   // trend that IS honest is the last month that finished against the one
   // before it, so that is what the tile reports.
-  const prev2Key = realMonthKey(-2);
+  const prev2Key = viewMonthKey(-2);
   const lastClosed = totals[prevKey] || 0, prevClosed = totals[prev2Key] || 0;
   const closedMom = prevClosed ? ((lastClosed - prevClosed) / prevClosed * 100) : null;
   const closedLine = lastClosed
@@ -1571,7 +1676,7 @@ function renderKPIs(all){
 
   $('#kpis').innerHTML = `
     <div class="ktile accent">
-      <div><div class="lab">Actual spend · to date</div><div class="val">${fmtUSD(toDate)}</div><div class="hint">${billedMonths} month${billedMonths===1?'':'s'} billed · ${fmtUSD(lapTotal)} of it hardware${planned ? ` · ${fmtUSD(planned)} budgeted ahead, not yet billed` : ''}</div></div>
+      <div><div class="lab">Actual spend · ${VIEW_YEAR ? yearLabel('to date') : 'to date'}</div><div class="val">${fmtUSD(toDate)}</div><div class="hint">${billedMonths} month${billedMonths===1?'':'s'} billed · ${fmtUSD(lapTotal)} of it hardware${planned ? ` · ${fmtUSD(planned)} budgeted ahead, not yet billed` : ''}</div></div>
       <div class="kmini"><div class="lab">Monthly run-rate</div><div class="val">${fmtUSD(rr)}</div></div>
     </div>
     <div class="ktile">
@@ -1579,11 +1684,11 @@ function renderKPIs(all){
       <div class="kmini"><div class="lab">Not charged lately</div><div class="val">${Math.max(0, tracked - activeApps - endedApps)}</div></div>
     </div>
     <div class="ktile">
-      <div><div class="lab">Spend · ${monthLabel(thisKey)} <span class="mtd">month to date</span></div><div class="val">${fmtUSD(thisMonth)}</div><div class="hint">${closedLine}</div></div>
+      <div><div class="lab">Spend · ${monthLabel(thisKey)}${yearIsPast() ? '' : ' <span class="mtd">month to date</span>'}</div><div class="val">${fmtUSD(thisMonth)}</div><div class="hint">${closedLine}</div></div>
       <div class="kmini"><div class="lab">Annualised run-rate</div><div class="val">${fmtUSD(annual)}</div></div>
     </div>
     <div class="ktile donut">
-      <div class="donutwrap"><canvas id="deptChart" role="img" aria-label="Spend by department over the last 12 months"></canvas><div class="center">Last 12<br>months by<br>department</div></div>
+      <div class="donutwrap"><canvas id="deptChart" role="img" aria-label="Spend by department over ${periodLabel()}"></canvas><div class="center">${VIEW_YEAR ? VIEW_YEAR + '<br>by' : 'Last 12<br>months by'}<br>department</div></div>
       <div class="donut-legend" id="deptLegend"></div>
     </div>
     <div class="ktiles-actions admin-only">
@@ -1689,6 +1794,15 @@ function buildForecast(all, sheetRows, todayKey){
 let trendMode = 'total';
 function renderTrend(all, mode){
   if (mode) trendMode = mode;
+  // A forecast of a year that has already finished would project 2027 from
+  // 2026's run-rate onto a page headed 2026. The tab goes away, and the view
+  // falls back to what was actually spent.
+  const canForecast = !yearIsPast();
+  $('#trendTabs').querySelectorAll('[data-mode="forecast"]').forEach(b => b.classList.toggle('hidden', !canForecast));
+  if (!canForecast && trendMode === 'forecast'){
+    trendMode = 'total';
+    $('#trendTabs').querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.mode === 'total'));
+  }
   destroy('trend');
   $('#forecastNote').classList.add('hidden');
   const appsM = monthTotals(all.filter(r=>r.kind==='Apps'));
@@ -1701,9 +1815,9 @@ function renderTrend(all, mode){
   // solid to there and dashed beyond, because a solid line falling to zero in a
   // future month reads as a collapse in spending rather than as months that
   // have not been billed yet.
-  const todayKey = realMonthKey(0);
-  const closedEnd = months.reduce((n, m) => (m < todayKey ? n + 1 : n), 0);   // count of closed months
-  const basis = m => (m < todayKey ? 'actual' : m === todayKey ? 'month to date' : 'budgeted, not yet billed');
+  const todayKey = viewMonthKey(0);
+  const closedEnd = months.reduce((n, m) => (m <= lastClosedMonth() ? n + 1 : n), 0);   // count of closed months
+  const basis = m => (m <= lastClosedMonth() ? 'actual' : isPartialMonth(m) ? 'month to date' : 'budgeted, not yet billed');
   // `flat` is for the Forecast tab, whose actual series already stops at the
   // last closed month and is followed by bars — it is indexed over its own
   // month list, so the marks below would land on the wrong points.
@@ -1716,7 +1830,7 @@ function renderTrend(all, mode){
 
   let labels, datasets, stacked = false, afterBody = null;
   if (trendMode === 'forecast'){
-    const f = buildForecast(all, window.SHEET_ROWS || [], realMonthKey(0));
+    const f = buildForecast(all, window.SHEET_ROWS || [], viewMonthKey(0));
     const fMonths = f.months.map(x => x.month);
     labels = f.complete.concat(fMonths).map(m => label(m, f.complete[0] || fMonths[0]));
     const nulls = n => Array.from({ length: n }, () => null);
@@ -1746,7 +1860,9 @@ function renderTrend(all, mode){
       return m && m >= todayKey ? [basis(m)] : [];
     };
   }
-  const dashNote = ` Solid to ${monthLabel(months[Math.max(0, closedEnd - 1)] || todayKey)}, the last month that finished; dashed after it, where ${monthLabel(todayKey)} is still being billed and later months are budgets, not charges.`;
+  const dashNote = closedEnd >= months.length
+    ? ` Every month shown has finished, so every figure is a charge.`
+    : ` Solid to ${monthLabel(months[Math.max(0, closedEnd - 1)] || todayKey)}, the last month that finished; dashed after it, where ${monthLabel(closingKey())} is still being billed and later months are budgets, not charges.`;
   $('#trendCap').textContent = trendMode === 'split'
     ? 'Apps and subscriptions against laptops and hardware, month by month.' + dashNote
     : trendMode === 'forecast' ? 'Apps spend for complete months, then a 6-month estimate: recurring apps at their recent average plus renewals in the month they fall. Laptops and one-off purchases are not projected.'
@@ -1807,7 +1923,7 @@ function changeDrivers(pivot, from, to){
 }
 
 function renderChange(){
-  const to = realMonthKey(-1), from = realMonthKey(-2);
+  const to = viewMonthKey(-1), from = viewMonthKey(-2);
   const card = $('#changeCard');
   const { rows, total } = changeDrivers(window.PIVOT_ALL || [], from, to);
   if (!rows.length){ card.classList.add('hidden'); return; }
@@ -1830,7 +1946,7 @@ function renderChange(){
 
 function renderDept(all){
   destroy('dept');
-  const from = realMonthKey(-11), to = realMonthKey(0);
+  const from = viewMonthKey(-11), to = viewMonthKey(0);
   const g = groupSum(all.filter(r => r.month && r.month >= from && r.month <= to), 'dept');
   const top = g.slice(0, 6);
   const rest = g.slice(6).reduce((s, x) => s + x[1], 0);
@@ -1839,7 +1955,7 @@ function renderDept(all){
   const cols = top.map((x, i) => x[0] === 'Others' ? '#c4c9d6' : COLORS[i]);
   $('#deptLegend').innerHTML = top.map((x, i) =>
     `<div><span class="sw" style="background:${cols[i]}"></span><span class="nm" title="${x[0]}">${x[0]}</span><span class="v">${fmtUSD(x[1])}</span></div>`).join('')
-    || '<div class="cap">No spend in the last 12 months</div>';
+    || `<div class="cap">No spend in ${periodLabel()}</div>`;
   charts.dept = new Chart($('#deptChart'),{
     type:'doughnut',
     data:{labels:top.map(x=>x[0]),datasets:[{data:top.map(x=>x[1]),backgroundColor:cols,borderColor:'#ffffff',borderWidth:2,hoverOffset:4}]},
@@ -1966,7 +2082,7 @@ $('#monthWindowBtn').onclick = () => {
 
 function setupTable(all){
   const depts=[...new Set(all.map(r=>r.dept))].sort();
-  ALL_MONTHS = monthRange([...new Set(all.filter(r=>r.month).map(r=>r.month))].sort(), realMonthKey());
+  ALL_MONTHS = monthRange([...new Set(all.filter(r=>r.month).map(r=>r.month))].sort(), viewMonthKey());
   $('#fDept').innerHTML = '<option value="">All departments</option>'+depts.map(d=>`<option>${d}</option>`).join('');
   ['#fType','#fStage','#fDept'].forEach(s=>$(s).onchange=draw);
   $('#fSearch').oninput = draw;
@@ -2173,7 +2289,7 @@ function draw(){
     <td colspan="4" class="foot-lbl">${pivoted.length} app${pivoted.length===1?'':'s'}${
       filtered ? ' matching' : ''}</td>
     ${months.map(m=>{
-      const partial = m === realMonthKey();
+      const partial = isPartialMonth(m);
       return `<td class="num${partial?' mtd-col':''}" title="${monthLabel(m)}: ${fmtUSD(foot.byMonth[m])} across ${foot.countByMonth[m]} app${foot.countByMonth[m]===1?'':'s'}${partial?' — still being billed, so this is the month so far':''}">${
         foot.countByMonth[m] ? fmtShort(foot.byMonth[m]) : '—'}</td>`;
     }).join('')}
@@ -2257,7 +2373,7 @@ function appStatus(g, rate){
   if (isCancelled(g.renewalDate)) return ['ended', 'Cancelled'];
   if (rate.get(g.name)) return ['active', 'Active'];
   if (cycleMonths(g.cat) === 0) return ['once', 'One-time'];
-  const todayKey = realMonthKey(0);
+  const todayKey = viewMonthKey(0);
   return ALL_MONTHS.some(m => g[m] != null && m <= todayKey)
     ? ['lapsed', 'Not charged lately']
     : ['none', 'Never charged'];
@@ -2294,7 +2410,7 @@ const stageRank = (st) => {
 const runRateMap = (all) => new Map(trailingRunRateByApp(all.filter(r => r.kind === 'Apps')).map(x => [x.name, x]));
 
 function drawOverview(pivoted, all, rateIn){
-  const todayKey = realMonthKey(0), from = realMonthKey(-11);
+  const todayKey = viewMonthKey(0), from = viewMonthKey(-11);
   const rate = rateIn || runRateMap(all);
   const rows = pivoted.map(g => {
     const months = ALL_MONTHS.filter(m => g[m] != null && m <= todayKey);
@@ -2325,7 +2441,7 @@ function drawOverview(pivoted, all, rateIn){
   });
   const th = (k, label, num, title) => `<th class="${num?'num ':''}${ovSort.key===k?'sorted'+(ovSort.dir>0?' asc':''):''}" data-ov="${k}"${title?` title="${title.replace(/"/g,'&quot;')}"`:''}>${label}</th>`;
   $('#appsOverview').innerHTML = `<table><thead><tr>
-      ${th('name','App')}${th('dept','Department')}${th('annual','Spend · last 12 mo',true,'Actual charges in the twelve months ending with the current one. A month still ahead in the sheet is a budget and is not counted here.')}${th('monthly','Monthly run-rate',true,'Monthly apps: the average of the last three complete months. Annual, half-yearly and quarterly apps: the latest charge spread over the cycle.')}${th('change','vs previous month',true,'The last two months that finished, and only for apps charged every month.')}${th('renew','Renewal')}<th>Owner</th>${th('stage','Stage')}
+      ${th('name','App')}${th('dept','Department')}${th('annual',VIEW_YEAR ? `Spend · ${VIEW_YEAR}` : 'Spend · last 12 mo',true,`Actual charges in ${periodLabel()}. A month still ahead in the sheet is a budget and is not counted here.`)}${th('monthly','Monthly run-rate',true,'Monthly apps: the average of the last three complete months. Annual, half-yearly and quarterly apps: the latest charge spread over the cycle.')}${th('change','vs previous month',true,'The last two months that finished, and only for apps charged every month.')}${th('renew','Renewal')}<th>Owner</th>${th('stage','Stage')}
     </tr></thead><tbody>${rows.map(r => `<tr data-name="${encodeURIComponent(r.g.name)}">
       <td><div class="appcell"><span class="avatar" style="${avatarStyle(r.g.name)}">${initials(r.g.name)}</span><div><div class="nm">${r.g.name}</div><div class="sub">${r.g.cat || 'Monthly'}${r.billed}${r.g.kind==='Laptops'?' · hardware':''}</div></div></div></td>
       <td><span class="chip">${r.g.dept || '—'}</span></td>
@@ -2416,9 +2532,9 @@ function buildVendorRows(pivot, rates, todayKey){
 
 let vendorCloudOnly = false;
 function drawVendors(){
-  const todayKey = realMonthKey(0);
+  const todayKey = viewMonthKey(0);
   const apps = (window.MODEL || []).filter(r => r.kind === 'Apps');
-  const { rows, total } = buildVendorRows(window.PIVOT_ALL || [], trailingRunRateByApp(apps, todayKey), todayKey);
+  const { rows, total } = buildVendorRows(window.PIVOT_ALL || [], trailingRunRateByApp(apps, closingKey()), todayKey);
   const shown = vendorCloudOnly ? rows.filter(r => r.cloudAi) : rows;
   const shownTotal = shown.reduce((s, r) => s + r.spend, 0);
   const cloudRows = rows.filter(r => r.cloudAi);
@@ -2426,12 +2542,12 @@ function drawVendors(){
 
   $('#appsVendor').innerHTML = `
     <div class="cap" style="margin-bottom:10px">
-      Applications grouped by the supplier actually being paid, over the last 12 months.
+      Applications grouped by the supplier actually being paid, over ${periodLabel()}.
       <b>${fmtUSD(cloudSpend)}</b> of ${fmtUSD(total)} is cloud and AI (${total?Math.round(cloudSpend/total*100):0}%).
       <button class="btn ghost" id="vendCloud" style="margin-left:8px">${vendorCloudOnly ? '↩ Show every vendor' : '☁ Cloud &amp; AI only'}</button>
     </div>
     <div class="loginwrap"><table><thead><tr>
-      <th>Vendor</th><th>Applications</th><th class="num">Spend · last 12 mo</th><th class="num">Monthly run-rate</th><th class="num">Share</th>
+      <th>Vendor</th><th>Applications</th><th class="num">${VIEW_YEAR ? `Spend · ${VIEW_YEAR}` : 'Spend · last 12 mo'}</th><th class="num">Monthly run-rate</th><th class="num">Share</th>
     </tr></thead><tbody>${shown.map(r => `
       <tr>
         <td><b>${r.vendor}</b>${r.cloudAi ? ' <span class="chip">cloud / AI</span>' : ''}${r.apps.length>1?` <span class="chip">${r.apps.length} products</span>`:''}</td>
@@ -2929,7 +3045,7 @@ function openModal(name, month){
   // Actual and planned are shown apart, and add up to the row's total: this is
   // the pair that read as a contradiction when one card said $0 and another
   // said $120 for the same app, the $120 sitting in a month not yet billed.
-  const modalToday = realMonthKey(0);
+  const modalToday = viewMonthKey(0);
   let modalActual = 0, modalPlanned = 0;
   for (const m of ALL_MONTHS) {
     const v = g[m]; if (v == null) continue;
@@ -3196,7 +3312,7 @@ const INV_GLYPH = { have:'✓', missing:'!', extra:'●', planned:'–', none:'�
 function invVisibleRows(){
   const mode = ($('#invFilter')||{}).value || 'all';
   const q = (($('#invSearch')||{}).value || '').trim().toLowerCase();
-  const todayKey = realMonthKey(0);
+  const todayKey = viewMonthKey(0);
   const months = invMonths();
   const has = (row, state) => months.some(m => invCellState(row, m, todayKey) === state);
 
@@ -3254,7 +3370,7 @@ function drawInvoices(){
     return;
   }
 
-  const todayKey = realMonthKey(0);
+  const todayKey = viewMonthKey(0);
   const months = invMonths();
   const monthSet = invMonthSet();
   const allRows = invBuildRows();

@@ -23,7 +23,7 @@ function pageFunction() {
     slice('function cycleMonths(', '/* Renewal Date text'),
     slice('const MONTH_IDX =', "let renewalsTab = 'yearly';"),
     slice('function monthsBetween(', 'function monthlyRunRate('),
-    'const realMonthKey = () => { throw new Error("today must be passed in"); };',
+    'const viewMonthKey = () => { throw new Error("today must be passed in"); };',
     slice('/* ---------------- forecast:', '/* ---------------- end forecast'),
   ].join('\n');
   return new Function(src + '; return buildForecast;')();
@@ -121,7 +121,7 @@ test('with no history at all the estimate is empty rather than wrong', () => {
 test('the page no longer draws a straight-line trend', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.ok(!/linreg/.test(html));
-  assert.match(html, /buildForecast\(all, window\.SHEET_ROWS \|\| \[\], realMonthKey\(0\)\)/);
+  assert.match(html, /buildForecast\(all, window\.SHEET_ROWS \|\| \[\], viewMonthKey\(0\)\)/);
 });
 
 // --- The run-rate column, the KPI tile and the forecast share one figure ------

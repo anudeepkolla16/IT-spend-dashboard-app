@@ -66,7 +66,7 @@ test('a bad date does not render ten thousand columns', () => {
 test('the breakdown and its footer both read the same month list', () => {
   // ALL_MONTHS is what the header, every row, the footer, the export and the
   // modal chart iterate. Building it from anything but monthRange is the bug.
-  assert.match(html, /ALL_MONTHS = monthRange\(\[\.\.\.new Set\(all\.filter\(r=>r\.month\)\.map\(r=>r\.month\)\)\]\.sort\(\), realMonthKey\(\)\);/,
+  assert.match(html, /ALL_MONTHS = monthRange\(\[\.\.\.new Set\(all\.filter\(r=>r\.month\)\.map\(r=>r\.month\)\)\]\.sort\(\), viewMonthKey\(\)\);/,
     'setupTable must build the columns as a continuous range through the current month');
 });
 

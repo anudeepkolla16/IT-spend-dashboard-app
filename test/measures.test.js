@@ -27,7 +27,7 @@ const M = lift(
   ['spendIn', 'actualSpend', 'closedSpend', 'mtdSpend', 'plannedSpend', 'billedRows'],
   '/* ---------------- what "spend" means',
   'function latestRowsPerApp(',
-  `const realMonthKey = () => '${TODAY}';`
+  `const viewMonthKey = () => '${TODAY}'; const closingKey = () => '${TODAY}';`
 );
 
 const row = (name, month, usd, extra) => ({ name, month, usd, kind: 'Apps', dept: 'IT', cat: 'Monthly', poc: '', renewalDate: '', ...(extra || {}) });
@@ -63,15 +63,17 @@ test('the app card and the detail panel report the same pair of measures', () =>
   // Canva: nothing charged, $120 budgeted ahead. The table's 12-month column and
   // the modal must not disagree about that.
   assert.match(html, /Spend · last 12 mo/, 'the column names its measure');
-  assert.match(html, /Actual charges in the twelve months ending with the current one/);
+  // The window the column reports is named by periodLabel(), which is "the
+  // last 12 months" until a year is chosen and that year afterwards.
+  assert.match(html, /Actual charges in \$\{periodLabel\(\)\}/);
   assert.match(html, /<span class="cap">Actual spend · to date<\/span>/, 'the modal reports actual');
   assert.match(html, /<span class="cap">Budgeted ahead<\/span>/, 'and planned, apart');
   assert.ok(!/cap">Total \(all-time\)/.test(html), 'the label that mixed them is no longer rendered');
   assert.match(html, /if \(m <= modalToday\) modalActual \+= v; else modalPlanned \+= v;/);
   // The KPI strip and the donut say which basis they are on.
-  assert.match(html, /Actual spend · to date<\/div><div class="val">\$\{fmtUSD\(toDate\)\}/);
+  assert.match(html, /Actual spend · \$\{VIEW_YEAR \? yearLabel\('to date'\) : 'to date'\}<\/div><div class="val">\$\{fmtUSD\(toDate\)\}/);
   assert.match(html, /budgeted ahead, not yet billed/);
-  assert.match(html, /Last 12<br>months by<br>department/);
+  assert.match(html, /\$\{VIEW_YEAR \? VIEW_YEAR \+ '<br>by' : 'Last 12<br>months by'\}<br>department/);
   // Charts of "spend" count charges only.
   assert.match(html, /const g=\{\}; billedRows\(apps\)\.forEach/);
   assert.match(html, /groupSum\(billedRows\(all\),'cat'\)/);
@@ -119,7 +121,9 @@ test('no charged month reports no coverage, never 100%', () => {
 // --- C. an incomplete period is never reported as a saving -------------------
 
 test('the current month is labelled month-to-date and compared against nothing', () => {
-  assert.match(html, /Spend · \$\{monthLabel\(thisKey\)\} <span class="mtd">month to date<\/span>/);
+  // The pill goes away on a year that has finished — December 2026 read in
+  // 2027 is not a month to date — but the current month still carries it.
+  assert.match(html, /Spend · \$\{monthLabel\(thisKey\)\}\$\{yearIsPast\(\) \? '' : ' <span class="mtd">month to date<\/span>'\}/);
   assert.match(html, /const thisMonth = mtdSpend\(all, thisKey\);/);
   // The trend it does report is the last two months that finished.
   assert.match(html, /const lastClosed = totals\[prevKey\] \|\| 0, prevClosed = totals\[prev2Key\] \|\| 0;/);
@@ -128,7 +132,7 @@ test('the current month is labelled month-to-date and compared against nothing',
 });
 
 test('the spend chart is solid to the last closed month and dashed after it', () => {
-  assert.match(html, /const closedEnd = months\.reduce\(\(n, m\) => \(m < todayKey \? n \+ 1 : n\), 0\);/);
+  assert.match(html, /const closedEnd = months\.reduce\(\(n, m\) => \(m <= lastClosedMonth\(\) \? n \+ 1 : n\), 0\);/);
   assert.match(html, /segment: \{ borderDash: \(ctx\) => \(ctx\.p0DataIndex >= closedEnd - 1 \? \[5, 4\] : undefined\) \}/);
   assert.match(html, /'budgeted, not yet billed'/);
   assert.match(html, /the last month that finished; dashed after it/);
@@ -147,7 +151,7 @@ test('the spend chart is solid to the last closed month and dashed after it', ()
 const S = lift(['isCancelled', 'trailingRunRateByApp', 'monthlyRunRate'],
   '// The sheet records a cancellation in the renewal column',
   '\nfunction renderKPIs(',
-  `const realMonthKey = () => '${TODAY}';
+  `const viewMonthKey = () => '${TODAY}'; const closingKey = () => '${TODAY}';
    function addMonths(key, n){ const [y,m] = key.split('-').map(Number); const d = new Date(y, m-1+n, 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
    function monthsBetween(a,b){ const [fy,fm]=a.split('-').map(Number), [ty,tm]=b.split('-').map(Number); return (ty-fy)*12+(tm-fm); }
    function cycleMonths(c){ c=String(c||'Monthly').toLowerCase(); if(c.includes('one'))return 0; const n=c.match(/(\\d+)\\s*year/); if(n)return +n[1]*12; if(c.includes('half'))return 6; if(c.includes('quarter'))return 3; if(c.includes('year')||c.includes('annual'))return 12; return 1; }`);
@@ -275,7 +279,7 @@ test('what changed ranks apps by the money that moved, not by percentage', () =>
 });
 
 test('the card compares the two months that have finished, and is hidden with nothing to say', () => {
-  assert.match(html, /const to = realMonthKey\(-1\), from = realMonthKey\(-2\);/);
+  assert.match(html, /const to = viewMonthKey\(-1\), from = viewMonthKey\(-2\);/);
   assert.match(html, /if \(!rows\.length\)\{ card\.classList\.add\('hidden'\); return; \}/);
   assert.match(html, /the two months that have finished/);
   assert.match(html, /smaller move\$\{rest\.length===1\?'':'s'\}/, 'the tail is accounted for, not dropped');
@@ -568,7 +572,7 @@ test('the Total row follows the filters and flags the part-billed month', () => 
   // have looked wrong until the chart was read.
   assert.strictEqual((html.match(/function monthTotals\(/g) || []).length, 1, 'one function, one name');
   assert.match(html, /\$\('#tbl tfoot'\)\.innerHTML = pivoted\.length \?/, 'nothing to total when nothing matches');
-  assert.match(html, /const partial = m === realMonthKey\(\);/);
+  assert.match(html, /const partial = isPartialMonth\(m\);/);
   assert.match(html, /still being billed, so this is the month so far/);
   assert.match(html, /foot\.countByMonth\[m\] \? fmtShort\(foot\.byMonth\[m\]\) : '—'/);
   // Pinned to the bottom of the scroller, or it is the one row you have to
@@ -637,7 +641,8 @@ const STATUS = lift(
   `const CANCELLED_RE = ${html.match(/const CANCELLED_RE = (\/.*?\/[a-z]*);/)[1]};
    const isCancelled = t => CANCELLED_RE.test(String(t || ''));
    const cycleMonths = c => (String(c).toLowerCase() === 'onetime' ? 0 : 1);
-   const realMonthKey = () => '2026-09';
+   const viewMonthKey = () => '2026-09';
+   const closingKey = () => '2026-09';
    const ALL_MONTHS = ['2026-07', '2026-08', '2026-09', '2026-10'];`
 );
 
