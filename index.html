@@ -1069,7 +1069,11 @@ async function syncFromApi(manual){
     window.SHEET_ROWS = json.appRows || [];
     lastSyncedAt = json.syncedAt ? new Date(json.syncedAt) : new Date();
     $('#syncDot').classList.remove('err');
-    $('#syncLabel').textContent = `Synced from SharePoint · ${lastSyncedAt.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} (${appRows.length} records)`;
+    // Which worksheet these figures came from. The workbook can hold more than
+    // one Spendings sheet — a hidden, empty "Spendings 2027" was picked over
+    // "Spendings 2026" and the dashboard went blank with nothing to say why.
+    // Naming the sheet makes the next wrong pick visible at a glance.
+    $('#syncLabel').textContent = `Synced from SharePoint · ${lastSyncedAt.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} (${appRows.length} records${json.sheet ? ` · ${json.sheet}` : ''})`;
     $('#banner').style.display='none';
     $('#loading').classList.add('hidden');
     $('#dash').classList.remove('hidden');

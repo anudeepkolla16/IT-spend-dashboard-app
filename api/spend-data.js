@@ -1,5 +1,6 @@
 const XLSX = require('xlsx');
 const { getGraphToken, resolveDriveId, encodeGraphPath, graphFetch } = require('../lib/graph');
+const { pickSpendSheet } = require('../lib/excel');
 
 const MONTH_RE = /^([A-Za-z]{3})-(\d{2})$/;
 const MONTH_MAP = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
@@ -49,9 +50,23 @@ async function downloadWorkbook(token) {
   return Buffer.from(await res.arrayBuffer());
 }
 
+// The workbook's sheets as pickSpendSheet wants them: a name and whether the
+// owner has hidden it. xlsx reports that in Workbook.Sheets, by position,
+// where Hidden is 1 (hidden) or 2 (very hidden).
+function sheetsOf(wb) {
+  const meta = (wb.Workbook && wb.Workbook.Sheets) || [];
+  return wb.SheetNames.map((name, i) => ({
+    name,
+    visibility: (meta[i] && meta[i].Hidden) ? 'Hidden' : 'Visible',
+  }));
+}
+
 function parseWorkbook(buffer) {
   const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
-  const sheetName = wb.SheetNames[0];
+  // Not SheetNames[0]. The workbook gained a hidden, empty "Spendings 2027"
+  // as the first sheet, and the dashboard read it: every figure came back
+  // empty, every chart blank, and nothing said which sheet it had read.
+  const sheetName = pickSpendSheet(sheetsOf(wb));
   const sheet = wb.Sheets[sheetName];
   // raw:false renders cells using their Excel number format (so date-formatted
   // headers like "Jan-26" come through as that display text, not a serial number).
@@ -122,7 +137,7 @@ function parseWorkbook(buffer) {
       records.push({ name, dept, poc, renewalDate, cycle, cur, month, amt, paymentMethod, kind });
     }
   }
-  return { records, apps, appRows };
+  return { records, apps, appRows, sheet: sheetName };
 }
 
 // The workbook's "Invoices mail id" sheet: per app, which mailbox its invoices
@@ -211,8 +226,11 @@ module.exports = async (req, res) => {
     }
     const token = await getGraphToken();
     const buffer = await downloadWorkbook(token);
-    const { records: rows, apps, appRows } = parseWorkbook(buffer);
-    const payload = { syncedAt: new Date().toISOString(), source: 'sharepoint', rowCount: rows.length, rows, apps, appRows };
+    const { records: rows, apps, appRows, sheet } = parseWorkbook(buffer);
+    // `sheet` so the page can say which worksheet these figures came from. A
+    // workbook with more than one Spendings sheet picked the wrong one once,
+    // and the dashboard had no way to show that it had.
+    const payload = { syncedAt: new Date().toISOString(), source: 'sharepoint', sheet, rowCount: rows.length, rows, apps, appRows };
     cache = { data: payload, expiresAt: now + CACHE_TTL_MS };
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Cache', 'MISS');

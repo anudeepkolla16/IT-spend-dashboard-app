@@ -328,3 +328,93 @@ test('the import refuses to copy when the source IS the archive', () => {
   assert.match(ui, /saves the folder→app mapping only/,
     'and must not let "Confirm & Import" read like it is about to duplicate the archive');
 });
+
+/* ---------- which worksheet the figures come from ----------
+ *
+ * "made some changes in sheet and the dashboard is gone completely gone."
+ *
+ * The workbook gained a fourth sheet and lost the name the code looked for:
+ *
+ *   1. Spendings 2027  [hidden]   empty, Jan-27…Dec-27, every total a zero
+ *   2. Spendings 2026             the real data
+ *   3. Invoices mail id
+ *   4. Invoices tracker
+ *
+ * Nothing was called "Spendings" any more, so the preferred-name match missed
+ * and the fallback took the first sheet that was not the tracker or the mail
+ * list — the hidden, empty one. api/spend-data was worse: it read
+ * SheetNames[0] and never consulted the picker at all. Every figure came back
+ * empty, the dashboard rendered nothing, and nothing on the page said which
+ * sheet it had read.
+ */
+const { pickSpendSheet } = require('../lib/excel');
+const sheetFs = require('node:fs');
+const sheetPath = require('node:path');
+const readRepo = f => sheetFs.readFileSync(sheetPath.join(__dirname, '..', f), 'utf8');
+
+const LIVE = [
+  { name: 'Spendings 2027', visibility: 'Hidden' },
+  { name: 'Spendings 2026', visibility: 'Visible' },
+  { name: 'Invoices mail id', visibility: 'Visible' },
+  { name: 'Invoices tracker', visibility: 'Visible' },
+];
+
+test('a hidden sheet is never the one read while a visible one could serve', () => {
+  assert.strictEqual(pickSpendSheet(LIVE), 'Spendings 2026');
+});
+
+test('an exact name still wins, as it did before', () => {
+  assert.strictEqual(pickSpendSheet([
+    { name: 'Invoices tracker' }, { name: 'Spendings' },
+  ]), 'Spendings');
+});
+
+test('among year-suffixed sheets the newest visible one is taken', () => {
+  // They are filled in a year at a time, and the later year is the live one
+  // once its sheet is no longer hidden.
+  assert.strictEqual(pickSpendSheet([
+    { name: 'Spendings 2026', visibility: 'Visible' },
+    { name: 'Spendings 2027', visibility: 'Visible' },
+    { name: 'Invoices tracker', visibility: 'Visible' },
+  ]), 'Spendings 2027');
+  // Order in the workbook must not decide it.
+  assert.strictEqual(pickSpendSheet([
+    { name: 'Spendings 2027', visibility: 'Visible' },
+    { name: 'Spendings 2026', visibility: 'Visible' },
+  ]), 'Spendings 2027');
+});
+
+test('a workbook whose every sheet is hidden still yields one', () => {
+  // Better the sheet that was there than no sheet at all.
+  assert.strictEqual(pickSpendSheet([
+    { name: 'Spendings 2026', visibility: 'Hidden' },
+    { name: 'Invoices tracker', visibility: 'Hidden' },
+  ]), 'Spendings 2026');
+});
+
+test('plain sheet names, with no visibility known, work as they always did', () => {
+  assert.strictEqual(pickSpendSheet(['Spendings 2026', 'Invoices tracker']), 'Spendings 2026');
+  assert.strictEqual(pickSpendSheet(['Invoices tracker', 'Invoices mail id', 'Sheet1']), 'Sheet1');
+  assert.strictEqual(pickSpendSheet([]), undefined);
+});
+
+test('the worksheet list asks Graph for visibility, or it cannot skip anything', () => {
+  const src = readRepo('lib/excel.js');
+  assert.match(src, /worksheets\?\$select=id,name,visibility/);
+});
+
+test('spend-data picks the sheet rather than taking the first one', () => {
+  const api = readRepo('api/spend-data.js');
+  assert.match(api, /const sheetName = pickSpendSheet\(sheetsOf\(wb\)\);/);
+  assert.doesNotMatch(api, /const sheetName = wb\.SheetNames\[0\];/, 'the bug itself');
+  // xlsx reports hidden sheets positionally in Workbook.Sheets.
+  assert.match(api, /meta\[i\] && meta\[i\]\.Hidden/);
+});
+
+test('the page is told which sheet the figures came from', () => {
+  // A wrong pick was invisible: the dashboard just had no numbers in it.
+  const api = readRepo('api/spend-data.js');
+  assert.match(api, /source: 'sharepoint', sheet,/);
+  const html = readRepo('index.html');
+  assert.match(html, /\$\{json\.sheet \? ` · \$\{json\.sheet\}` : ''\}/);
+});
