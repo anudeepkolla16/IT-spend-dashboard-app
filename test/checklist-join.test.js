@@ -183,7 +183,7 @@ test('the API hands over every app row it read', () => {
   const api = fs.readFileSync(path.join(__dirname, '..', 'api', 'spend-data.js'), 'utf8');
   assert.match(api, /if \(!apps\.includes\(name\)\) apps\.push\(name\)/,
     'every row is collected before the amounts are looked at');
-  assert.match(api, /return \{ records, apps, appRows \}/);
+  assert.match(api, /return \{ records, apps, appRows, sheet: sheetName \}/);
   assert.match(api, /rowCount: rows\.length, rows, apps, appRows/, 'and all of them reach the payload');
 });
 
