@@ -26,7 +26,7 @@ function rule() {
   assert.ok(a > -1 && b > a, 'the stage rule must sit where the test expects');
   return new Function(`
     const ALL_MONTHS = ['2026-09','2026-10','2026-11'];
-    const realMonthKey = () => '2026-11';
+    const viewMonthKey = () => '2026-11';
     const isCancelled = (t) => /cancel/i.test(String(t || ''));
     const cycleMonths = (c) => (/one\\s*-?\\s*time/i.test(String(c || '')) ? 0 : 1);
     ${html.slice(a, b)}
