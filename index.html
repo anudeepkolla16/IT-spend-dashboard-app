@@ -163,6 +163,11 @@
   .chip{display:inline-block;background:var(--chip);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600}
   .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
   select,.filters input,input[data-month],input[data-amount]{background:var(--panel);border:1px solid var(--line2);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:12.5px;font-family:inherit}
+  /* A renewal cell the parser could not read. Amber rather than red: the app
+     is on the sheet, it is only its date that cannot be used. */
+  .unread-note{background:var(--warn-soft);color:var(--warn);border-radius:9px;padding:9px 12px;margin-bottom:10px;font-size:12.5px;line-height:1.5}
+  .unread-note b{font-weight:600}
+  .unread-note code{background:rgba(0,0,0,.06);border-radius:4px;padding:1px 5px;font-size:12px}
   /* The year lens: a header control, and the line that says it is on. */
   #yearSel{font-weight:600;padding:8px 10px}
   #yearSel:not([value=""]){border-color:var(--accent)}
@@ -550,6 +555,7 @@
         <button class="tab-btn active" data-tab="yearly" id="renewTabYearly">Yearly</button>
         <button class="tab-btn" data-tab="monthly" id="renewTabMonthly">Monthly</button>
       </div>
+      <div class="unread-note hidden" id="renewalsUnread"></div>
       <div class="renewals" id="renewalsList"></div>
     </div>
 
@@ -1008,7 +1014,12 @@ function parseRenewal(text){
   const y4 = y => (y < 100 ? 2000 + y : y);
   const mk = (y, m, d) => { const dt = new Date(y, m, d); return isNaN(dt) || dt.getMonth() !== m ? null : { date: dt, recurring: false }; };
 
-  let m = text.match(/^(\d{1,2})(st|nd|rd|th)?\s+of\s+every\s+month/i) || text.match(/^every\s+month\s+on\s+(?:the\s+)?(\d{1,2})/i) || text.match(/^monthly\s*(?:on\s+(?:the\s+)?(\d{1,2}))?/i);
+  // The ordinal suffix is whatever was typed. The sheet holds "29 th of every
+  // month" with a space inside the suffix, "10h of every month" missing its
+  // t, and "28th every month" missing its "of" — three apps that matched none
+  // of the old patterns and so never appeared on the Renewals tab at all,
+  // with nothing on the page saying one was missing.
+  let m = text.match(/^(\d{1,2})\s*(?:st|nd|rd|th|h)?\s*(?:of\s+)?every\s+month/i) || text.match(/^every\s+month\s+on\s+(?:the\s+)?(\d{1,2})/i) || text.match(/^monthly\s*(?:on\s+(?:the\s+)?(\d{1,2}))?/i);
   if (m){
     const day = m[1] ? +m[1] : 1;
     const now = new Date();
@@ -1034,6 +1045,20 @@ function parseRenewal(text){
 let renewalsTab = 'yearly';
 const RENEWAL_HORIZON_DAYS = 183; // ~6 months, for dated (yearly-style) renewals
 
+// A cell can hold more than one renewal: ZOHO Books is billed twice a year
+// and its cell says "01-03-2027,01-08-2027". The whole cell is tried first,
+// because "Sep 19, 2026" has a comma in it and is one date; only if that
+// fails is it split, and then every part has to parse or none of it counts —
+// half-reading a cell is worse than reporting it unreadable.
+function parseRenewals(text){
+  const whole = parseRenewal(text);
+  if (whole) return [whole];
+  const parts = String(text == null ? '' : text).split(/[;,]|\s+and\s+/i).map(x => x.trim()).filter(Boolean);
+  if (parts.length < 2) return [];
+  const each = parts.map(parseRenewal);
+  return each.every(Boolean) ? each : [];
+}
+
 function renderRenewals(all){
   // Every app the sheet lists, not only those with a charge on record: an
   // annual tool paid once a year has no recent row to be found through, and
@@ -1053,23 +1078,34 @@ function renderRenewals(all){
   const [vy, vm] = viewMonthKey(0).split('-').map(Number);
   const monthEnd = new Date(vy, vm, 0);
 
-  const items = apps.map(a=>{
-    const p = parseRenewal(a.renewalDate);
-    if (!p) return null;
-    if (p.recurring){
-      // A monthly renewal happens every month, so the one that matters for "this
-      // month" is this month's — parseRenewal rolls past a day already gone,
-      // which would hide it from the current month entirely.
-      const day = Math.min(p.date.getDate(), monthEnd.getDate());
-      const date = new Date(vy, vm - 1, day);
-      return { name:a.name, dept:a.dept, recurring:true, date,
-               days: Math.round((date - today)/86400000), cost:a.amt };
+  // A renewal cell nobody can read is an app missing from this page with
+  // nothing to say so. Blank cells are not recorded yet and cancelled ones
+  // are over, so neither is a gap; anything else is a typo worth showing.
+  const unreadable = [];
+  const items = apps.flatMap(a => {
+    const parsed = parseRenewals(a.renewalDate);
+    if (!parsed.length){
+      const t = String(a.renewalDate == null ? '' : a.renewalDate).trim();
+      if (t && !isCancelled(t)) unreadable.push({ name: a.name, text: t });
+      return [];
     }
-    return { name:a.name, dept:a.dept, recurring:false, date:p.date,
-             days: Math.round((p.date - today)/86400000), cost:a.amt };
-  }).filter(Boolean);
+    return parsed.map(p => {
+      if (p.recurring){
+        // A monthly renewal happens every month, so the one that matters for
+        // "this month" is this month's — parseRenewal rolls past a day already
+        // gone, which would hide it from the current month entirely.
+        const day = Math.min(p.date.getDate(), monthEnd.getDate());
+        const date = new Date(vy, vm - 1, day);
+        return { name:a.name, dept:a.dept, recurring:true, date,
+                 days: Math.round((date - today)/86400000), cost:a.amt };
+      }
+      return { name:a.name, dept:a.dept, recurring:false, date:p.date,
+               days: Math.round((p.date - today)/86400000), cost:a.amt };
+    });
+  });
 
   window.RENEWAL_ITEMS = items;
+  window.RENEWAL_UNREADABLE = unreadable;
   drawRenewalsTab();
 }
 
@@ -1098,6 +1134,15 @@ function drawRenewalsTab(){
   $('#renewalsCap').textContent = VIEW_YEAR
     ? `Every renewal dated in ${VIEW_YEAR}, and the monthly ones, with expected cost (click a row for full detail)`
     : 'Yearly renewals in the next 6 months, and every monthly renewal in the current month, with expected cost (click a row for full detail)';
+
+  // Said on both tabs, above whichever list is showing, because an app whose
+  // date cannot be read is missing from both.
+  const bad = window.RENEWAL_UNREADABLE || [];
+  const note = $('#renewalsUnread');
+  note.classList.toggle('hidden', !bad.length);
+  if (bad.length) note.innerHTML =
+    `<b>${bad.length} renewal date${bad.length===1?'':'s'} in the sheet could not be read</b>, so ${bad.length===1?'that app is':'those apps are'} missing from this page: `
+    + bad.map(x => `${x.name} <code>${String(x.text).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</code>`).join(', ');
 
   const el = $('#renewalsList');
   if (!items.length){
