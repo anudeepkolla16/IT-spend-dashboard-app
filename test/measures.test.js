@@ -613,7 +613,11 @@ test('the page is as wide as the header above it', () => {
   // card in a column narrower than its own title with grey either side.
   const main = html.match(/\n  main\{[^}]*\}/)[0];
   assert.ok(!/max-width/.test(main), `main must not cap its width: ${main.trim()}`);
-  assert.match(main, /padding:8px 28px 10px/, 'the same gutter the topbar uses');
+  // The side gutter is read off the topbar rather than written here twice, so
+  // the two cannot drift apart the next time the shell is restyled.
+  const bar = html.match(/\n  \.topbar\{[^}]*\}/)[0];
+  const gutter = t => (t.match(/padding:[^;}]*/)[0].trim().split(/\s+/)[2] || '').replace(/[^0-9a-z%.]/g, '');
+  assert.strictEqual(gutter(main), gutter(bar), `main's gutter must match the topbar's: ${main.trim()}`);
 });
 
 test('Logout cannot fall off the end of the sidebar', () => {
