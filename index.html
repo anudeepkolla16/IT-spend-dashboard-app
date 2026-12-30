@@ -3065,17 +3065,22 @@ document.addEventListener('keydown', async (e) => {
    round trip to show a section that is already loaded. */
 
 // Management views use the full pivot, independent of application search.
-function reportData(page, pivot, months, rates, events, end, closed, filter){
+function reportData(page, pivot, months, rates, events, end, closed, filter, stage){
   const sum = list => list.reduce((s,v)=>s+v,0);
   const last = addMonths(closed,-1), prior = addMonths(closed,-2);
-  const rows = pivot.map(g=>{
+  let rows = pivot.map(g=>{
     const dept = g.dept || 'Unassigned';
     const group = !isCloudAi(g.name) ? '' : ['aws','googlecloud','vercel','render'].includes(vendNorm(g.name)) ? 'Infrastructure' : 'AI';
     const actual = sum(months.map(m=>g[m]||0));
     const change = g[last]!=null && g[prior]!=null ? g[last]-g[prior] : null;
     const rate = rates.get(g.name)?.m || 0;
-    return {g,dept,group,actual,change,rate,vendor:vendorOf(g.name)};
+    return {g,dept,group,actual,change,rate,vendor:vendorOf(g.name),cancelled:isCancelled(g.renewalDate)};
   }).filter(r=> (page==='departments'||page==='executive'||r.g.kind!=='Laptops') && (page!=='cloud'||r.group) && (!filter || r.dept===filter));
+  // Counted before the stage filter runs, so the page can say what it left out.
+  const hidden = stage==='live' ? rows.filter(r=>r.cancelled).length
+               : stage==='ended' ? rows.filter(r=>!r.cancelled).length : 0;
+  rows = stage==='live' ? rows.filter(r=>!r.cancelled)
+       : stage==='ended' ? rows.filter(r=>r.cancelled) : rows;
   const groups = new Map();
   for (const r of rows){
     const key = page==='portfolio'?r.vendor:r.dept;
@@ -3084,7 +3089,7 @@ function reportData(page, pivot, months, rates, events, end, closed, filter){
   }
   const byName = new Map(rows.map(r=>[r.g.name,r]));
   const due = events.filter(e=>byName.has(e.name)&&e.days>=0&&e.days<=90).sort((a,b)=>a.days-b.days);
-  return {rows,groups,due,byName,last,prior,total:sum(rows.map(r=>r.actual)),run:sum(rows.map(r=>r.rate))};
+  return {rows,groups,due,byName,last,prior,hidden,total:sum(rows.map(r=>r.actual)),run:sum(rows.map(r=>r.rate))};
 }
 function drawReport(){
   const panel = $('#spendReport'), page = currentPage;
@@ -3100,20 +3105,37 @@ function drawReport(){
   const months=ALL_MONTHS.filter(m=>m<=end && m>=addMonths(end,-11)).sort();
   const key=page+'-'+end;
   const same=panel.dataset.scope===key;
-  const selected=same?panel.querySelector('select')?.value:'';
+  const selected=same?panel.querySelector('#rpDept')?.value:'';
+  const stageWas=same?panel.querySelector('#rpStage')?.value:null;
   const saved=same?panel.querySelector('input')?.value:'';
   panel.dataset.scope=key;
   panel.replaceChildren();
   const top=el(panel,'div',null,'rpTop');
-  el(top,'strong',months.length?monthLabel(months[0])+' – '+monthLabel(months.at(-1))+' · USD'+(months.includes(closed)?' · current month partial':''):'No actuals in this period');
+  const scopeLine=el(top,'strong',months.length?monthLabel(months[0])+' – '+monthLabel(months.at(-1))+' · USD'+(months.includes(closed)?' · current month partial':''):'No actuals in this period');
   const pick=el(top,'select');
+  pick.id='rpDept';
   pick.setAttribute('aria-label','Department');
   el(pick,'option','All departments').value='';
   for(const d of [...new Set(window.PIVOT_ALL.map(g=>g.dept||'Unassigned'))].sort()) el(pick,'option',d).selected=d===selected;
   pick.onchange=()=>{const input=panel.querySelector('input');if(input)input.value='';drawReport();};
+  // A subscription the sheet says is over still has real charges behind it, so
+  // these pages hide them by default rather than deleting them from history:
+  // every figure on the page follows the choice, and the line above says which
+  // way it is set, so a total can always be reconciled with the sheet.
+  const stage=el(top,'select');
+  stage.id='rpStage';
+  stage.setAttribute('aria-label','Cancelled subscriptions');
+  for(const [v,t] of [['live','Hide cancelled'],['','Include cancelled'],['ended','Only cancelled']]){
+    const o=el(stage,'option',t); o.value=v; o.selected=v===(stageWas==null?'live':stageWas);
+  }
+  stage.onchange=()=>drawReport();
   const rates=new Map(trailingRunRateByApp(window.MODEL.filter(r=>r.kind==='Apps'),closed).map(r=>[r.name,r]));
-  const {rows,groups,due,byName,last,prior,total,run}=reportData(page,window.PIVOT_ALL,months,rates,window.RENEWAL_ITEMS||[],end,closed,pick.value);
+  const {rows,groups,due,byName,last,prior,total,run,hidden}=reportData(page,window.PIVOT_ALL,months,rates,window.RENEWAL_ITEMS||[],end,closed,pick.value,stage.value);
   const sum=(list,fn)=>list.reduce((s,r)=>s+fn(r),0);
+  // Every figure below follows the stage choice, so the scope line carries it:
+  // a total that is smaller than the sheet's should say why on the same line.
+  if(stage.value==='live'&&hidden) scopeLine.textContent+=' · '+hidden+' cancelled subscription'+(hidden===1?'':'s')+' hidden';
+  if(stage.value==='ended') scopeLine.textContent+=' · cancelled subscriptions only';
   const cards=el(panel,'div',null,'kpanel rpCards');
   function metric(label,value){
     const card=el(cards,'div',null,'ktile');
@@ -3148,7 +3170,9 @@ function drawReport(){
   }
   function apps(host,list){
     const sorted=list.slice().sort((a,b)=>b.actual-a.actual);
-    for(const r of sorted) line(host,r.g.name,r.dept+' · '+(r.rate?fmtUSD(r.rate)+'/mo':'No recurring estimate'),fmtUSD(r.actual),sorted[0].actual,()=>openModal(r.g.name));
+    for(const r of sorted) line(host,r.g.name,
+      r.dept+' · '+(r.cancelled?'Cancelled · no longer charged':r.rate?fmtUSD(r.rate)+'/mo':'No recurring estimate'),
+      fmtUSD(r.actual),sorted[0].actual,()=>openModal(r.g.name));
     if(!list.length) el(host,'p','No matching charges.','cap');
   }
   function agenda(limit){
@@ -3206,7 +3230,9 @@ function drawReport(){
     for(const r of ranked){
       const det=el(panel,'details');
       const summary=el(det,'summary');
-      line(summary,r.name,pct(r.value)+' · '+r.list.length+(r.list.length===1?' record · ':' records · ')+fmtUSD(sum(r.list,x=>x.rate))+'/mo',fmtUSD(r.value),ranked[0].value);
+      const gone=r.list.filter(x=>x.cancelled).length;
+      line(summary,r.name,pct(r.value)+' · '+r.list.length+(r.list.length===1?' record · ':' records · ')+fmtUSD(sum(r.list,x=>x.rate))+'/mo'
+        +(gone?' · '+gone+' cancelled':''),fmtUSD(r.value),ranked[0].value);
       apps(det,r.list);
     }
     return;
@@ -3232,8 +3258,10 @@ function drawReport(){
     agenda(4);
   }
   title('Largest increases · '+monthLabel(prior)+' to '+monthLabel(last));
-  const rising=rows.filter(r=>r.change>0).sort((a,b)=>b.change-a.change);
-  note('Only products with charges in both months are compared. Increases need review before savings can be estimated.');
+  const rising=rows.filter(r=>r.change>0&&!r.cancelled).sort((a,b)=>b.change-a.change);
+  const risingOut=rows.filter(r=>r.change>0&&r.cancelled).length;
+  note('Only products with charges in both months are compared. Increases need review before savings can be estimated.'
+    +(risingOut?' '+risingOut+' cancelled subscription'+(risingOut===1?' is':'s are')+' left out: there is nothing left to review.':''));
   if(!rising.length) note('No comparable increases.');
   for(const r of rising.slice(0,page==='executive'?5:rows.length)) line(panel,r.g.name,fmtUSD(r.g[prior])+' → '+fmtUSD(r.g[last]),'+'+fmtUSD(r.change),0,()=>openModal(r.g.name,last));
   if(page==='optimize'){
