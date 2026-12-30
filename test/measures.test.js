@@ -574,7 +574,9 @@ test('the Total row follows the filters and flags the part-billed month', () => 
   assert.match(html, /\$\('#tbl tfoot'\)\.innerHTML = pivoted\.length \?/, 'nothing to total when nothing matches');
   assert.match(html, /const partial = isPartialMonth\(m\);/);
   assert.match(html, /still being billed, so this is the month so far/);
-  assert.match(html, /foot\.countByMonth\[m\] \? fmtShort\(foot\.byMonth\[m\]\) : '—'/);
+  // Written to the cent, like the cells it totals — an abbreviated footer
+  // under written-out cells cannot be checked against them.
+  assert.match(html, /foot\.countByMonth\[m\] \? fmtUSD\(foot\.byMonth\[m\]\) : '—'/);
   // Pinned to the bottom of the scroller, or it is the one row you have to
   // scroll to find.
   assert.match(html, /tfoot td\{position:sticky;bottom:0/);
