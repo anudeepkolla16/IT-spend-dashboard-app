@@ -43,7 +43,7 @@ function lens(today, stored) {
     const $ = () => null;
     ${html.slice(a, b)}
     ; return { viewMonthKey, periodLabel, inViewYear, yearIsPast, setViewYear,
-               renderYearSel, closingKey, lastClosedMonth, isPartialMonth,
+               renderYearSel, closingKey, lastClosedMonth, isPartialMonth, calendarStart,
                year: () => VIEW_YEAR };`)();
 }
 
@@ -123,7 +123,8 @@ test('nothing but the lens itself reads the real clock', () => {
   assert.ok(a > -1 && b > a);
   const inLens = [...html.slice(a, b).matchAll(/realMonthKey\(/g)].length;
   const total = [...html.matchAll(/realMonthKey\(/g)].length;
-  assert.strictEqual(inLens, 4, 'its own definition, yearIsPast, viewMonthKey and closingKey');
+  assert.strictEqual(inLens, 5,
+    'its own definition, yearIsPast, viewMonthKey, closingKey and calendarStart');
   // The one call outside the lens picks the years to offer, which is a
   // question about the real calendar, not about the view.
   assert.strictEqual(total, inLens + 1, 'and nothing else reads the clock');
@@ -155,6 +156,14 @@ test('with no year chosen the two anchors are the same month, as they always wer
   assert.strictEqual(L.viewMonthKey(0), '2027-03');
   assert.strictEqual(L.lastClosedMonth(), '2027-02');
   assert.ok(L.isPartialMonth('2027-03'));
+});
+
+test('a twelve-month calendar starts where the lens is looking', () => {
+  // On a year view it runs January to December of that year, not the next
+  // twelve months from whatever today happens to be.
+  assert.strictEqual(lens('2027-03').calendarStart(), '2027-03');
+  assert.strictEqual(lens('2027-03', '2026').calendarStart(), '2026-01');
+  assert.strictEqual(lens('2027-03', '2027').calendarStart(), '2027-01');
 });
 
 test('the labels stop claiming twelve months when they are showing a year', () => {
