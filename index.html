@@ -392,6 +392,45 @@
   .pill.ok{color:var(--muted)}
   .skeleton{color:var(--muted);text-align:center;padding:60px 0}
 
+  /* ---- the six analysis pages -----------------------------------------
+     Colour follows the entity: a department or supplier keeps one chart
+     colour wherever it is named, as a dot beside it and as its slice of a
+     composition bar. Nothing here is decorative — every colour is a figure. */
+  .pagestrip{grid-template-columns:1fr}
+  .pagestrip .kpanel{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+  .ent{display:inline-flex;align-items:center;gap:7px;min-width:0}
+  .ent i{width:8px;height:8px;border-radius:50%;flex:none}
+  .sharebar{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin-bottom:14px}
+  .sharebar i{display:block;min-width:3px;transition:filter var(--dur-1) var(--ease-out)}
+  .sharebar i:hover{filter:brightness(1.12)}
+  .sharelegend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:4px 22px;font-size:13px}
+  .sharelegend div{display:flex;align-items:center;gap:8px;min-width:0;padding:3px 0}
+  .sharelegend .sw{width:8px;height:8px;border-radius:50%;flex:none}
+  .sharelegend .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sharelegend .v{font-variant-numeric:tabular-nums;font-weight:500}
+  .sharelegend .pc{color:var(--faint);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+  .spark{width:58px;height:18px;display:block}
+  .pg-tbl{max-height:clamp(260px,calc(100vh - 430px),900px)}
+  .pg-tbl td,.pg-tbl th{padding:0 14px}
+  .pg-apps{white-space:normal;min-width:220px;color:var(--muted);font-size:12.5px}
+  .pg-click{cursor:pointer}
+  .pg-empty{color:var(--muted);font-size:13px;padding:14px 2px}
+  .fig-up{color:var(--danger)} .fig-down{color:var(--good)}
+  /* A year of renewals at a glance: twelve months, a month with nothing in it
+     left visibly empty rather than filled with a zero. */
+  .calgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+  .calmonth{border-radius:12px;box-shadow:var(--elev-tile);padding:10px 12px 8px;display:flex;flex-direction:column;gap:4px;min-height:92px}
+  .calmonth.empty{box-shadow:0 0 0 1px var(--line)}
+  .calhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  .calhead b{font-variant-numeric:tabular-nums;font-weight:600}
+  .calitem{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:6px;padding:4px 6px;margin:0 -6px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+  .calitem:hover{background:var(--row-hover)}
+  .calitem .d{color:var(--faint);font-variant-numeric:tabular-nums;min-width:18px;font-size:12px}
+  .calitem .ent{flex:1;min-width:0;font-size:13px}
+  .calitem .ent i{flex:none}
+  .calitem .v{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .calnone{padding:6px 0}
+
   /* ---- applications overview ---- */
   .ov{overflow:auto;border:1px solid var(--line);border-radius:10px}
   .ov table{font-size:12.5px}
@@ -630,13 +669,16 @@
 #spendReport summary strong:first-child:before{content:'▸ ';color:var(--accent)}
 #spendReport details[open] summary strong:first-child:before{content:'▾ '}
 #spendReport details button{padding-left:28px}
-.rpTop,.rpCards{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.rpCards{margin:18px 0;align-items:stretch}
-.rpCards>div{background:var(--panel2);color:var(--txt);border-radius:12px;padding:16px;flex:1 1 155px;box-shadow:var(--elev-tile)}
-.rpCards strong{display:block;font-size:21px;margin-top:6px}
+.rpTop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* The page's figures are the same joined panel the Overview uses: one surface,
+   cells split by hairlines, one figure size. */
+.rpCards{margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}
+.rpShare{margin:0 0 18px}
+.rpShare:empty{display:none}
 .rpLine{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;align-items:center;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--line);padding:11px 8px;width:100%;font:inherit;overflow-wrap:anywhere}
-.rpLine small{display:block;color:var(--muted);margin-top:3px}
-.rpLine i{position:absolute;bottom:0;height:3px;background:var(--accent);border-radius:3px}
+.rpLine .ent strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpLine small{display:block;color:var(--muted);margin-top:3px;padding-left:16px}
+.rpLine i{position:absolute;bottom:0;height:3px;background:var(--accent);border-radius:3px;opacity:.85}
 button.rpLine,summary .rpLine{cursor:pointer}
 button.rpLine:hover,summary:hover{background:var(--row-hover);color:var(--txt)}
 #spendReport input,#spendReport select{max-width:100%}
@@ -723,6 +765,7 @@ button.rpLine:hover,summary:hover{background:var(--row-hover);color:var(--txt)}
         </div>
       </div>
     </div>
+
 
     <div class="card" id="renewalsCard" data-page="renewals" style="order:5">
       <h3>Upcoming Renewals</h3>
@@ -1142,6 +1185,9 @@ const closingKey = () => yearIsPast() ? addMonths(yearEnd(), 1) : realMonthKey(0
 // The last month that has finished, and whether one is still being billed.
 const lastClosedMonth = () => addMonths(closingKey(), -1);
 const isPartialMonth = (m) => m === closingKey();
+// Where a twelve-month calendar starts: January of the chosen year, else this
+// month. It reads the clock, so it belongs here with the rest of the lens.
+const calendarStart = () => VIEW_YEAR ? `${VIEW_YEAR}-01` : realMonthKey(0);
 
 function setViewYear(y){
   VIEW_YEAR = y || '';
@@ -1793,6 +1839,73 @@ function build(){
   drawInvoices();
   if (!invData && !invLoading) loadInventory(false);
 }
+
+/* ---------------- the six analysis pages ----------------
+   Colour follows the entity, never its rank: a department or a supplier keeps
+   the same chart colour wherever it is named — a dot beside the name, and its
+   slice of a composition bar. That is the rulebook's own rule for a series
+   colour in a table, and it is the only colour these pages add. Green, red and
+   amber stay for meaning, and brand indigo stays for actions and selection.
+
+   Every figure here comes from the same model the Overview reads, through the
+   same measures, so no page can disagree with another about what was spent. */
+const pgEsc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// A stable colour per name: the same department is the same colour on every
+// page and across reloads, because it is hashed rather than handed out in
+// order of size.
+const entSlot = (name) => [...String(name||'')].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7) % 6;
+const entColor = (name) => COLORS[entSlot(name)];
+// Hand out the six colours over one list, each name starting at its own slot.
+function entColors(names){
+  const taken = new Map(), used = new Set();
+  for (const n of names){
+    let i = entSlot(n);
+    for (let k = 0; k < 6 && used.has(i); k++) i = (i + 1) % 6;
+    used.add(i); taken.set(n, COLORS[i]);
+    if (used.size === 6) used.clear();
+  }
+  return taken;
+}
+const entDot = (name) => `<span class="ent"><i style="background:${entColor(name)}"></i>${pgEsc(name)}</span>`;
+
+// A metric panel's cells, written the way renderKPIs writes them so the two
+// cannot drift: one figure size, a sentence-case label, context under it.
+const pgCell = (label, value, hint) =>
+  `<div class="ktile"><div class="lab">${pgEsc(label)}</div><div class="val">${value}</div>` +
+  (hint ? `<div class="hint">${hint}</div>` : '') + `</div>`;
+const pgPanel = (sel, cells) => { const el = $(sel); if (el) el.innerHTML = cells.join(''); };
+
+// One composition bar: who the money went to, in proportion, with the legend
+// under it. The bar is the figures themselves, not decoration.
+function shareBar(parts, total){
+  if (!parts.length || !total) return '<div class="pg-empty">Nothing charged in this period yet.</div>';
+  const top = parts.slice(0, 8);
+  const rest = parts.slice(8).reduce((s, p) => s + p[1], 0);
+  if (rest > 0) top.push(['Other', rest]);
+  const col = entColors(top.map(x => x[0]).filter(n => n !== 'Other'));
+  const of = n => n === 'Other' ? 'var(--line2)' : col.get(n);
+  return `<div class="sharebar">${top.map(([n, v]) =>
+      `<i style="flex:${Math.max(v, total*0.004)};background:${of(n)}" title="${pgEsc(n)}: ${fmtUSD(v)}"></i>`).join('')}</div>
+    <div class="sharelegend">${top.map(([n, v]) =>
+      `<div><span class="sw" style="background:${of(n)}"></span><span class="nm">${pgEsc(n)}</span><span class="v">${fmtUSD(v)}</span><span class="pc">${(v/total*100).toFixed(total && v/total < 0.1 ? 1 : 0)}%</span></div>`).join('')}</div>`;
+}
+
+// A row of months as a sparkline. Drawn as an inline SVG so it inherits the
+// entity's colour and costs no chart instance; 89 of them on one page would.
+function spark(values, color){
+  const v = values.filter(x => x != null);
+  if (v.length < 2) return '<span class="spark"></span>';
+  const max = Math.max(...v, 1), min = Math.min(...v, 0), span = (max - min) || 1;
+  const pts = values.map((x, i) => `${(i/(values.length-1)*58).toFixed(1)},${(16 - ((x||0)-min)/span*14).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 58 18" fill="none" aria-hidden="true"><polyline points="${pts}" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+
+const pgTable = (head, rows, empty) => rows.length
+  ? `<div class="tblwrap pg-tbl"><table><thead><tr>${head}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+  : `<div class="pg-empty">${empty}</div>`;
+// A delta is green when spend falls and red when it rises; flat is grey.
+const pgDelta = (d) => !Math.round(d) ? `<span class="pill">no change</span>`
+  : `<span class="pill ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmtUSD(Math.abs(d))}</span>`;
 
 function monthTotals(rows){
   const m = {}; rows.forEach(r => { if(!r.month) return; m[r.month]=(m[r.month]||0)+r.usd; }); return m;
@@ -3001,23 +3114,37 @@ function drawReport(){
   const rates=new Map(trailingRunRateByApp(window.MODEL.filter(r=>r.kind==='Apps'),closed).map(r=>[r.name,r]));
   const {rows,groups,due,byName,last,prior,total,run}=reportData(page,window.PIVOT_ALL,months,rates,window.RENEWAL_ITEMS||[],end,closed,pick.value);
   const sum=(list,fn)=>list.reduce((s,r)=>s+fn(r),0);
-  const cards=el(panel,'div',null,'rpCards');
+  const cards=el(panel,'div',null,'kpanel rpCards');
   function metric(label,value){
-    const card=el(cards,'div');
-    el(card,'small',label);
-    return el(card,'strong',value);
+    const card=el(cards,'div',null,'ktile');
+    el(card,'div',label,'lab');
+    return el(card,'div',value,'val');
   }
+  // Where this page's money went, in proportion, under the figures. Each slice
+  // and each name carries that entity's own colour — the same colour on every
+  // page, because it is hashed from the name rather than handed out by size.
+  const shareHost=el(panel,'div',null,'rpShare');
+  const shareParts=[...groups.entries()]
+    .map(([k,list])=>[k,list.reduce((a,r)=>a+r.actual,0)])
+    .filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+  if(shareParts.length>1) shareHost.innerHTML=shareBar(shareParts,shareParts.reduce((a,x)=>a+x[1],0));
   const note=t=>el(panel,'p',t,'cap');
   const title=t=>el(panel,'h3',t);
   const pct=v=>total?(100*v/total).toFixed(1)+'%':'—';
-  function line(host,label,detail,amount,max,action){
+  function line(host,label,detail,amount,max,action,entity){
     const b=el(host,action?'button':'div',null,'rpLine');
     if(action){b.type='button';b.onclick=action;}
     const left=el(b,'div');
-    el(left,'strong',label);
+    const head=el(left,'div',null,'ent');
+    if(entity!==false) el(head,'i').style.background=entColor(entity||label);
+    el(head,'strong',label);
     el(left,'small',detail);
     el(b,'strong',amount);
-    if(max>0) el(b,'i').style.width=Math.min(100,Math.max(0,parseFloat(amount.replace(/[$,]/g,''))/max))+'%';
+    if(max>0){
+      const bar=el(b,'i');
+      bar.style.width=Math.min(100,Math.max(0,parseFloat(amount.replace(/[$,]/g,''))/max))+'%';
+      if(entity!==false) bar.style.background=entColor(entity||label);
+    }
   }
   function apps(host,list){
     const sorted=list.slice().sort((a,b)=>b.actual-a.actual);
@@ -3079,7 +3206,7 @@ function drawReport(){
     for(const r of ranked){
       const det=el(panel,'details');
       const summary=el(det,'summary');
-      line(summary,r.name,pct(r.value)+' · '+r.list.length+' records · '+fmtUSD(sum(r.list,x=>x.rate))+'/mo',fmtUSD(r.value),ranked[0].value);
+      line(summary,r.name,pct(r.value)+' · '+r.list.length+(r.list.length===1?' record · ':' records · ')+fmtUSD(sum(r.list,x=>x.rate))+'/mo',fmtUSD(r.value),ranked[0].value);
       apps(det,r.list);
     }
     return;

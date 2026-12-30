@@ -118,6 +118,24 @@ test('brand indigo is for actions, focus and selection only', () => {
   assert.ok(!/border-left:\s*\d+px solid var\(--accent\)/.test(styles), 'no coloured bar on a row edge');
 });
 
+test('colour follows the entity, and no two names in one list look alike', () => {
+  const a = html.indexOf('const entSlot');
+  const b = html.indexOf('const pgCell');
+  assert.ok(a > -1 && b > a, 'the entity palette must sit where the test expects');
+  const { entColors, entColor } = new Function(
+    "const COLORS=['c1','c2','c3','c4','c5','c6'];" + html.slice(a, b) + ';return {entColors, entColor};')();
+  // The same name is the same colour every time it is asked for.
+  assert.strictEqual(entColor('Engineering'), entColor('Engineering'));
+  // Six names in one list get six different colours, whatever they hash to.
+  const six = ['org', 'Consulting', 'IT', 'Engineering', 'GTM', 'DE'];
+  assert.strictEqual(new Set(six.map(n => entColors(six).get(n))).size, 6);
+  // And a seventh does not silently repeat one of its neighbours' colours.
+  const seven = [...six, 'Sales'];
+  const got = entColors(seven);
+  assert.strictEqual(new Set(seven.slice(0, 6).map(n => got.get(n))).size, 6);
+  assert.ok(got.get('Sales'), 'the seventh still gets a colour');
+});
+
 test('the chart palette is read from the tokens, not written again as hexes', () => {
   assert.match(html, /\['--s1','--s2','--s3','--s4','--s5','--s6','--s7','--s8'\]/);
   assert.match(html, /Chart\.defaults\.color = tok\('--faint'/);

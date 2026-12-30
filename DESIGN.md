@@ -56,6 +56,12 @@ Saras token, named in a comment beside it in the `:root` block.
   upstream. Use them in order and leave them alone. `--s7` / `--s8` are
   `--brand-primary-300` and `--status-magenta`, both real Saras tokens. The JS
   reads all eight out of the CSS rather than repeating them as hexes.
+- **Colour follows the entity, never its rank.** A department, supplier or
+  application keeps one chart colour wherever it is named: a dot beside the
+  name, its slice of a composition bar, its row's bar. Six chart colours
+  cannot give seven departments one each, so within a single list the hashed
+  slot is the preferred one and a clash moves to the next free colour — no two
+  names in one legend look alike. `entColor`, `entColors`, `shareBar`.
 - **Dark mode is designed, not inverted.** It follows the operating system;
   `data-theme` on `<html>` overrides it either way. Check every change in both.
 
