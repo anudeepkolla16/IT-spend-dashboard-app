@@ -8,42 +8,137 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
+  /* ---- Saras design tokens ----------------------------------------------
+     Saras decided on 16 Dec 2026 that every internal tool wears the growth
+     dashboard's design language (sarasanalytics-com/growth-dashboard). These
+     are its tokens, taken from the site-specific-ui-design skill's bundled
+     copy of globals.css at commit 9579c2f, and spelled the way the Asset Hub
+     (ithub.sarasanalytics.com) spells them, so the two tools match token for
+     token. The comment on each line is the Saras token it carries.
+
+     The names on the left are this dashboard's own, kept so that four hundred
+     existing rules did not have to be rewritten to say the same thing.
+
+     Rules that come with them: brand indigo is for primary actions, focus and
+     selection ONLY; no hex colours in components; no gradients, glow or glass;
+     semantic colour carries meaning only. Dark is designed, not inverted. */
   :root{
-    --bg:#f3f4f7; --panel:#ffffff; --panel2:#f7f8fb; --line:#e7e9ef; --line2:#d8dbe4;
-    --txt:#151a24; --muted:#6b7385; --faint:#9aa1b3;
-    /* Validated categorical palette for the light surface (dataviz palette,
-       adjacent-pair CVD ΔE ≥ 8). Slots 3–5 sit under 3:1 on white, so they are
-       used only beside a visible label. One series = one colour (slot 1). */
-    --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#4a3aa7; --s8:#e34948;
-    --accent:var(--s1); --accent-ink:#1c5cab; --accent-soft:#e8f1fc; --good:#0f8a5f; --good-soft:#e3f6ee; --warn:#b26b00; --warn-soft:#fff2d9; --danger:#c8312f; --danger-soft:#fde8e7; --violet:#5b4bc4; --violet-soft:#ece9fb;
-    --chip:#eef0f5; --radius:14px; --shadow:0 1px 2px rgba(21,26,36,.04), 0 8px 24px -18px rgba(21,26,36,.18);
-    --side:236px;
+    color-scheme:light;
+    --bg:#f4f4f8;            /* background */
+    --panel:#ffffff;         /* card */
+    --panel2:#f7f7f9;        /* muted */
+    --sunken:#e7e7f0;        /* sunken */
+    --sidebar:#fcfcfe;       /* sidebar */
+    --sidebar-line:#dfdeef;  /* sidebar-border */
+    --txt:#191b1e;           /* foreground */
+    --muted:#535768;         /* muted-foreground */
+    --faint:#6a6d80;         /* faint-foreground */
+    --line:#e8e8ee;          /* border */
+    --line2:#dcdce4;         /* input */
+    --accent:#3f3de2;        /* primary */
+    --on-accent:#ffffff;     /* primary-foreground */
+    --accent-soft:#ebebfb;   /* accent */
+    --accent-ink:#3532c9;    /* brand-ink — text on a soft tint */
+    --chip:#f2f2f5;          /* pill */
+    --row-hover:#f7f7f9;     /* row-hover */
+    --nav-hover:rgb(43 28 80 / .055);
+    --chart-surface:#ffffff; --grid:#e8e8ee; --axis:#dcdce4;
+    /* Chart 1–6 as the dashboard ships them, in order; they passed contrast and
+       colour-blind checks in both themes upstream and are not to be re-picked.
+       7 and 8 are brand-primary-300 and status-magenta, as the Asset Hub does. */
+    --s1:#3f3de2; --s2:#e2622b; --s3:#1a9bb5; --s4:#c08400; --s5:#d6457e; --s6:#a35ce8;
+    --s7:#7977eb; --s8:#c2255c;
+    --good:#24803a;          /* positive-foreground */
+    --good-dot:#2f9e44;      /* status-green */
+    --warn:#9a6200;          /* notice-foreground */
+    --warn-dot:#c27c00;      /* notice */
+    --danger:#c23a2b;        /* negative-foreground */
+    --danger-dot:#f44336;    /* negative */
+    --violet:#a35ce8;        /* chart-6 */
+    --good-soft:#eef8ef;     /* positive-surface */
+    --warn-soft:#fff6e6;     /* notice-surface */
+    --danger-soft:#fff0ef;   /* negative-surface */
+    --violet-soft:#f3ecfd;
+    --radius:14px;           /* cards */
+    --radius-control:8px;    /* controls */
+    /* Cards sit FLAT WITH A RING, not with a border and not raised. */
+    --elev-tile:0 0 0 1px rgb(24 24 40 / .07), 0 1px 2px rgb(24 24 40 / .04);
+    --elev-card:0 0 0 1px rgb(43 28 80 / .06), 0 1px 2px rgb(43 28 80 / .05), 0 8px 20px -10px rgb(43 28 80 / .14);
+    --shadow:var(--elev-tile);
+    --dur-1:120ms; --dur-2:180ms; --ease-out:cubic-bezier(.2,.8,.2,1);
+    --side:232px;            /* the dashboard's own rail width */
+  }
+  /* Dark is designed, not inverted: graphite surfaces, elevation by lightness.
+     It follows the operating system, and data-theme overrides it either way. */
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0c0c0f; --panel:#18181d; --panel2:#1f1f25; --sunken:#26262d;
+    --sidebar:#121216; --sidebar-line:rgb(255 255 255 / .07);
+    --txt:#e8e9ef; --muted:#a1a2b0; --faint:#85879a;
+    --line:rgb(255 255 255 / .075); --line2:rgb(255 255 255 / .12);
+    --accent:#9494f9; --on-accent:#11111b; --accent-soft:rgb(139 140 246 / .14); --accent-ink:#b4b4ff;
+    --chip:#1f1f25; --row-hover:#1f1f25; --nav-hover:rgb(255 255 255 / .05);
+    --chart-surface:#18181d; --grid:rgb(255 255 255 / .075); --axis:rgb(255 255 255 / .12);
+    --s1:#8280ec; --s2:#d9622b; --s3:#1fa5bc; --s4:#c98500; --s5:#d55181; --s6:#a86aea;
+    --s7:#8b88f2; --s8:#e64980;
+    --good:#6fcf7c; --good-dot:#2f9e44; --warn:#ffc15a; --warn-dot:#ff9f00;
+    --danger:#ff8f87; --danger-dot:#ff6b60; --violet:#a86aea;
+    --good-soft:rgb(76 175 80 / .13); --warn-soft:rgb(255 159 0 / .13);
+    --danger-soft:rgb(244 67 54 / .13); --violet-soft:rgb(168 106 234 / .14);
+    --elev-tile:inset 0 1px 0 rgb(255 255 255 / .04), 0 0 0 1px rgb(255 255 255 / .065);
+    --elev-card:inset 0 1px 0 rgb(255 255 255 / .05), 0 0 0 1px rgb(255 255 255 / .07), 0 10px 24px -10px rgb(0 0 0 / .6);
+  } }
+  :root[data-theme="dark"]{
+    color-scheme:dark;
+    --bg:#0c0c0f; --panel:#18181d; --panel2:#1f1f25; --sunken:#26262d;
+    --sidebar:#121216; --sidebar-line:rgb(255 255 255 / .07);
+    --txt:#e8e9ef; --muted:#a1a2b0; --faint:#85879a;
+    --line:rgb(255 255 255 / .075); --line2:rgb(255 255 255 / .12);
+    --accent:#9494f9; --on-accent:#11111b; --accent-soft:rgb(139 140 246 / .14); --accent-ink:#b4b4ff;
+    --chip:#1f1f25; --row-hover:#1f1f25; --nav-hover:rgb(255 255 255 / .05);
+    --chart-surface:#18181d; --grid:rgb(255 255 255 / .075); --axis:rgb(255 255 255 / .12);
+    --s1:#8280ec; --s2:#d9622b; --s3:#1fa5bc; --s4:#c98500; --s5:#d55181; --s6:#a86aea;
+    --s7:#8b88f2; --s8:#e64980;
+    --good:#6fcf7c; --good-dot:#2f9e44; --warn:#ffc15a; --warn-dot:#ff9f00;
+    --danger:#ff8f87; --danger-dot:#ff6b60; --violet:#a86aea;
+    --good-soft:rgb(76 175 80 / .13); --warn-soft:rgb(255 159 0 / .13);
+    --danger-soft:rgb(244 67 54 / .13); --violet-soft:rgb(168 106 234 / .14);
+    --elev-tile:inset 0 1px 0 rgb(255 255 255 / .04), 0 0 0 1px rgb(255 255 255 / .065);
+    --elev-card:inset 0 1px 0 rgb(255 255 255 / .05), 0 0 0 1px rgb(255 255 255 / .07), 0 10px 24px -10px rgb(0 0 0 / .6);
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
-  body{margin:0;font-family:'Inter','Segoe UI',system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--txt);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  body{margin:0;font-family:'Geist','Geist Variable',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--txt);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
   .num,.kpi .val,td.num,th.num,.renewal-cost,.amt-fig,.inv-file .amt,.ktile .val,.kmini .val,.ov td.num{font-variant-numeric:tabular-nums}
   a{color:var(--accent)}
 
   /* ---- shell: sidebar + content ---- */
   .app{display:flex;min-height:100vh}
-  .side{width:var(--side);flex:0 0 var(--side);background:var(--panel);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:16px 12px;gap:6px}
-  .brand{display:flex;align-items:center;gap:9px;padding:4px 8px 12px;font-weight:700;font-size:14.5px;letter-spacing:-.01em}
-  .brand .mark{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--s1),var(--s7));color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
-  .side-search{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:7px 10px;color:var(--faint);font-size:12.5px;margin-bottom:8px}
+  .side{width:var(--side);flex:0 0 var(--side);background:var(--sidebar);border-right:1px solid var(--sidebar-line);position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;padding:14px 10px;gap:6px}
+  .brand{display:flex;align-items:center;gap:10px;padding:4px 6px 12px;font-weight:600;font-size:14px;line-height:20px;letter-spacing:-.01em}
+  /* The brand mark is a flat accent square. A gradient is on the rulebook's
+     Never list, and brand indigo is a solid colour wherever it appears. */
+  .brand .mark{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;letter-spacing:-.02em;flex:none}
+  .side-search{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius-control);padding:6px 10px;color:var(--faint);font-size:13px;margin-bottom:8px}
+  .side-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .side-search input{border:0;background:transparent;outline:0;flex:1;font:inherit;color:var(--txt);min-width:0}
   .side-search input::placeholder{color:var(--faint)}
-  .side-search kbd{font:600 10px 'Inter',system-ui;background:#fff;border:1px solid var(--line2);border-radius:5px;padding:1px 5px;color:var(--faint)}
-  .nav-sec{color:var(--faint);font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;padding:12px 10px 4px}
-  .nav-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;color:var(--muted);font-weight:500;font-size:13px;cursor:pointer;text-decoration:none;border:0;background:none;width:100%;text-align:left;font-family:inherit}
-  .nav-item:hover{background:var(--panel2);color:var(--txt)}
+  .side-search kbd{font:500 10px var(--mono,ui-monospace),monospace;background:var(--chip);border:1px solid var(--line2);border-radius:5px;padding:1px 5px;color:var(--faint)}
+  .nav-sec{color:var(--faint);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:12px 8px 6px}
+  /* The rail never nests: labelled groups of single rows (the Saras rule).
+     Selected is a tinted fill with brand-coloured semibold text — no bar on
+     the edge, no raised shadow. */
+  .nav-item{display:flex;align-items:center;gap:8px;min-height:30px;padding:6px 10px;border-radius:var(--radius-control);color:var(--muted);font-weight:500;font-size:13px;line-height:18px;cursor:pointer;text-decoration:none;border:0;background:transparent;width:100%;text-align:left;font-family:inherit;transition:background var(--dur-1) var(--ease-out)}
+  .nav-item:hover{background:var(--nav-hover);color:var(--txt)}
   .nav-item.active{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
-  .nav-item .ico{width:18px;text-align:center;opacity:.85}
-  .nav-item .badge{margin-left:auto;background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;min-width:20px;text-align:center}
-  .nav-item .badge.zero{background:var(--chip);color:var(--faint)}
-  .side-foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 8px 2px;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+  .nav-item .ico,.side-search .ico{width:17px;height:17px;flex:none;opacity:.9}
+  .nav-item.active .ico{opacity:1;color:var(--accent)}
+  .side-search .ico{color:var(--faint)}
+  .nav-item .badge{margin-left:auto;background:var(--warn-soft);color:var(--warn);border-radius:5px;padding:0 6px;font-size:11px;line-height:16px;font-weight:600;min-width:18px;text-align:center;font-variant-numeric:tabular-nums}
+  .nav-item .badge.zero{background:var(--panel2);color:var(--faint)}
+  .side-foot{margin-top:auto;border-top:1px solid var(--sidebar-line);padding:12px 6px 2px;display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--faint)}
   /* The row wraps rather than truncating: with the name, the editor chip and
      Logout on one nowrap line, Logout was the part that fell off the end. Only
      the name is allowed to be clipped. */
@@ -52,89 +147,120 @@
   .side-foot .sub{display:flex;align-items:flex-start;gap:7px;line-height:1.35}
   .side-foot .sub .dot{margin-top:5px;flex:0 0 7px}
   .content{flex:1;min-width:0}
-  .topbar{position:sticky;top:0;z-index:20;background:rgba(243,244,247,.85);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:16px 28px 10px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-  .topbar h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-.02em}
-  .topbar .sub{color:var(--muted);font-size:12.5px;margin-top:1px;display:flex;align-items:center;gap:6px}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);display:inline-block;box-shadow:0 0 0 3px rgba(15,138,95,.14)}
-  .dot.err{background:var(--danger);box-shadow:0 0 0 3px rgba(200,49,47,.14)}
+  /* Solid, not frosted: glassmorphism is on the rulebook's Never list. */
+  .topbar{position:sticky;top:0;z-index:20;background:var(--bg);padding:24px 32px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .topbar h1{font-size:22px;line-height:28px;margin:0;font-weight:600;letter-spacing:-0.44px}
+  .topbar .sub{color:var(--muted);font-size:13px;margin-top:2px;display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--good-dot);display:inline-block}
+  .dot.err{background:var(--danger-dot)}
   .grow{flex:1}
   .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .btn{background:var(--accent);color:#fff;border:1px solid transparent;border-radius:9px;padding:8px 13px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;transition:filter .12s,border-color .12s,background .12s;white-space:nowrap}
-  .btn:hover{filter:brightness(1.06)}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--radius-control);border:1px solid var(--line2);background:var(--panel);color:var(--txt);font-size:13px;font-weight:500;cursor:pointer;font-family:inherit;white-space:nowrap;transition:background var(--dur-1) var(--ease-out)}
+  .btn:hover{background:var(--chip)}
   .btn:disabled{opacity:.6;cursor:default}
   .btn.ghost{background:var(--panel);color:var(--txt);border-color:var(--line2)}
-  .btn.ghost:hover{border-color:var(--accent);color:var(--accent-ink);filter:none}
-  .btn.primary{background:var(--accent)}
+  .btn.ghost:hover{background:var(--chip)}
+  /* Brand indigo is for primary actions, focus and selection only. */
+  .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .btn.primary:hover{filter:brightness(1.08);background:var(--accent)}
   /* The page is as tall as the window, so a short page (Renewals, Passwords)
      puts its footnote at the bottom instead of stranding it halfway up with a
      field of empty grey underneath. */
-  main{padding:8px 28px 10px;flex:1 1 auto;min-width:0;min-height:100vh;display:flex;flex-direction:column}
+  main{padding:0 32px 14px;flex:1 1 auto;min-width:0;min-height:100vh;display:flex;flex-direction:column}
   #dash{flex:1 1 auto}
-  .banner{background:var(--danger-soft);border:1px solid rgba(200,49,47,.35);color:#8f1f1e;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px;display:none}
+  .banner{background:var(--danger-soft);color:var(--danger);box-shadow:var(--elev-tile);border-radius:var(--radius-control);padding:10px 14px;font-size:13px;margin-bottom:16px;display:none}
   #dash{display:flex;flex-direction:column}
 
-  /* ---- KPI strip ---- */
-  .kstrip{display:grid;grid-template-columns:1.15fr 1fr 1fr 1.7fr .9fr;gap:14px;margin-bottom:16px;order:1}
-  .ktile{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:150px}
-  .ktile.accent{background:linear-gradient(160deg,#3a86e6,#2a6fca);border-color:transparent;color:#fff}
-  .ktile .lab{font-size:11.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px}
-  .ktile.accent .lab{color:rgba(255,255,255,.82)}
-  .ktile .val{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:3px;line-height:1.15}
-  .ktile .hint{font-size:11.5px;color:var(--muted);margin-top:2px}
-  .ktile.accent .hint{color:rgba(255,255,255,.75)}
-  .kmini{padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
-  .ktile.accent .kmini{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.18)}
-  .kmini .lab{font-size:11px}
-  .kmini .val{font-size:18px}
-  .ktile.donut{flex-direction:row;align-items:center;gap:16px}
-  .donutwrap{position:relative;width:118px;height:118px;flex:0 0 118px}
-  .donutwrap .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:700;color:var(--muted);line-height:1.2;pointer-events:none}
-  .donut-legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px}
+  /* ---- the metric panel ----------------------------------------------
+     The most recognisable thing about a growth-dashboard page: ONE joined
+     panel whose cells are split by hairlines, not a row of separate bordered
+     tiles. The hairlines are drawn with box-shadow rather than borders so
+     they collapse against the panel's own edge at every wrap.
+
+     One figure size across the row; the lead figure leads by sitting first,
+     not by being bigger. The label is sentence case. The donut is a chart, so
+     it keeps its own card beside the panel, and the two actions are buttons,
+     so they keep theirs. */
+  .kstrip{display:grid;grid-template-columns:2.7fr 1.6fr .95fr;gap:14px;margin-bottom:16px;order:1;align-items:stretch}
+  .kpanel{display:grid;grid-template-columns:1.2fr 1fr 1fr;background:var(--panel);border-radius:var(--radius);box-shadow:var(--elev-tile);overflow:hidden;min-width:0}
+  .ktile{background:transparent;border:0;border-radius:0;padding:16px 20px;display:flex;flex-direction:column;gap:4px;min-width:0;
+    box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line);transition:background var(--dur-1) var(--ease-out)}
+  .kpanel>.ktile:first-child{box-shadow:0 -1px 0 var(--line)}
+  .ktile:hover{background:var(--panel2)}
+  .ktile .lab{font-size:13px;line-height:18px;font-weight:500;color:var(--muted);display:flex;align-items:flex-start;flex-wrap:wrap;gap:0 6px;min-width:0;min-height:36px}
+  .kmini .lab{min-height:0}
+  .ktile .val{font-size:clamp(22px,2.1vw,30px);font-weight:600;letter-spacing:-.01em;line-height:1.1;margin-top:4px;white-space:nowrap}
+  .ktile .hint{font-size:12px;line-height:16px;color:var(--faint);margin-top:4px}
+  /* The second measure in a cell is quiet and sits under a hairline: one
+     figure size means it cannot compete with the one above it. */
+  .kmini{margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+  .kmini .lab{font-size:12px;color:var(--faint)}
+  .kmini .val{font-size:17px;margin-top:2px}
+  .ktile.donut{flex-direction:row;align-items:center;gap:16px;background:var(--panel);border-radius:var(--radius);box-shadow:var(--elev-tile)}
+  .ktile.donut:hover{background:var(--panel)}
+  .donutwrap{position:relative;width:112px;height:112px;flex:0 0 112px}
+  .donutwrap .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:600;color:var(--faint);line-height:1.25;pointer-events:none}
+  .donut-legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;font-size:12px}
   .donut-legend div{display:flex;align-items:center;gap:8px}
-  .donut-legend .sw{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+  .donut-legend .sw{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
   .donut-legend .nm{flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .donut-legend .v{font-weight:600;font-variant-numeric:tabular-nums}
   .ktiles-actions{display:flex;flex-direction:column;gap:10px}
-  .atile{flex:1;border:0;border-radius:12px;color:#fff;font:600 12.5px 'Inter',system-ui;cursor:pointer;padding:12px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:68px;box-shadow:var(--shadow);transition:filter .12s}
-  .atile:hover{filter:brightness(1.06)}
-  .atile .ic{font-size:16px}
-  .atile.fetch{background:linear-gradient(160deg,#f07a5a,#e35d3e)}
-  .atile.import{background:linear-gradient(160deg,#7a6be0,#5b4bc4)}
+  /* Flat, not gradient-filled: the two action tiles are buttons, and only the
+     one that is the page's primary action wears brand indigo. */
+  .atile{flex:1;border:0;border-radius:var(--radius);background:var(--panel);box-shadow:var(--elev-tile);color:var(--txt);font:500 13px inherit;font-family:inherit;cursor:pointer;padding:12px 14px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:62px;transition:background var(--dur-1) var(--ease-out)}
+  .atile:hover{background:var(--panel2)}
+  .atile .ic{width:17px;height:17px;opacity:.9}
+  .atile.fetch{background:var(--accent);color:var(--on-accent)}
+  .atile.fetch:hover{background:var(--accent);filter:brightness(1.08)}
+  @media(max-width:1180px){.kstrip{grid-template-columns:1fr}.kpanel{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
 
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
-  .card h3{margin:0 0 4px;font-size:15px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{background:var(--panel);border:0;border-radius:var(--radius);padding:16px 20px;margin-bottom:14px;box-shadow:var(--elev-tile)}
+  .card h3{margin:0 0 4px;font-size:14px;line-height:20px;font-weight:600;letter-spacing:0;display:flex;align-items:center;gap:8px}
   .card-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
   .card-head h3{margin:0}
   .card-head .cap{margin:0}
-  .cap{color:var(--muted);font-size:12px}
+  .cap{color:var(--faint);font-size:12px}
   .card > .cap{margin-bottom:14px;max-width:960px}
   .chartwrap{position:relative;height:300px}
   .chartwrap.sm{height:260px}
   .chartwrap.lg{height:320px}
-  .chart-tabs{display:inline-flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:2px;margin-left:auto}
-  .chart-tabs button{border:0;background:transparent;color:var(--muted);font:600 12px 'Inter',system-ui;padding:5px 11px;border-radius:7px;cursor:pointer}
-  .chart-tabs button.active{background:#fff;color:var(--txt);box-shadow:0 1px 2px rgba(21,26,36,.12)}
+  .chart-tabs{display:inline-flex;background:var(--panel2);border:1px solid var(--line2);border-radius:var(--radius-control);padding:3px;gap:2px;margin-left:auto}
+  .chart-tabs button{border:0;background:transparent;color:var(--muted);font:500 12.5px inherit;font-family:inherit;padding:4px 11px;border-radius:6px;cursor:pointer}
+  .chart-tabs button:hover{color:var(--txt)}
+  .chart-tabs button.active{background:var(--panel);color:var(--txt);font-weight:600;box-shadow:var(--elev-tile)}
 
-  table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
-  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);line-height:1.3}
-  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:none;letter-spacing:0;position:sticky;top:0;background:var(--panel2);cursor:pointer;z-index:2;padding-top:9px;padding-bottom:9px}
-  td.num,th.num{text-align:right}
+  /* A quiet ledger: the header is 12px sentence case in the faint colour on
+     the table's OWN surface with one hairline under it — no fill, no
+     uppercase; rows are separated by hairlines only, never zebra stripes;
+     the sort arrow shows on the sorted column and on hover, never on all of
+     them; figures right-aligned in tabular digits. */
+  table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+  th,td{text-align:left;padding:0 12px;border-bottom:1px solid var(--line);line-height:20px}
+  td{height:40px}
+  th{color:var(--faint);font-weight:500;font-size:12px;line-height:16px;text-transform:none;letter-spacing:0;position:sticky;top:0;height:36px;background:var(--panel);cursor:pointer;user-select:none;z-index:2;border-bottom:1px solid var(--line2)}
+  th:not(.sorted):hover::after,th:not(.sorted):focus-visible::after{content:' ↑';opacity:.45}
+  th.sorted{color:var(--txt)}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   th.stickycol,td.stickycol{position:sticky;left:0;background:var(--panel);z-index:1}
-  th.stickycol{background:var(--panel2);z-index:3}
-  td.total,th.total{border-left:2px solid var(--line2);font-weight:650}
+  th.stickycol{z-index:3}
+  td.total,th.total{border-left:1px solid var(--line2);font-weight:600}
   /* The month totals ride at the bottom of the scroller: 73 rows of a column
      you cannot add up in your head are what the row is for, so it has to stay
      in view while you scroll them. */
-  tfoot td{position:sticky;bottom:0;background:var(--panel2);border-top:2px solid var(--line2);border-bottom:0;font-weight:650;z-index:2}
+  /* The total row is semibold over a stronger hairline, with no fill. */
+  tfoot td{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line2);border-bottom:0;font-weight:600;z-index:2}
   tfoot td.stickycol{left:0;z-index:4}
-  tfoot td.mtd-col{color:var(--muted)}
+  tfoot td.mtd-col{color:var(--faint)}
   tfoot .foot-lbl{color:var(--muted);font-weight:600}
   /* Every scroller is sized from the window rather than a fixed 460px: on a
      laptop screen that left a third of the page empty below a table that was
      still scrolling. The clamp keeps a usable floor on a short window and stops
      the rows stretching absurdly on a very tall one. */
   .tblwrap{max-height:clamp(320px,calc(100vh - 330px),1100px);overflow:auto;border:1px solid var(--line);border-radius:10px}
+  tbody tr:hover td{background:var(--row-hover)}
+  tbody tr:hover td.stickycol{background:var(--row-hover)}
   .modal-focus{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0 2px;font-size:13px}
   .modal-focus b.ok{color:var(--good)} .modal-focus b.gap{color:var(--warn)}
   .modal-focus-files{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
@@ -159,20 +285,22 @@
   .pw{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.03em;user-select:all}
   .pw.masked{letter-spacing:.14em;color:var(--muted);user-select:none}
   .iconbtn{background:none;border:1px solid var(--line2);border-radius:6px;padding:1px 6px;cursor:pointer;font-size:11px;color:var(--muted);font-family:inherit;margin-left:6px;line-height:1.5}
-  .iconbtn:hover{border-color:var(--accent);color:var(--accent-ink)}
-  .chip{display:inline-block;background:var(--chip);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600}
+  .iconbtn:hover{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
+  .chip{display:inline-block;background:var(--chip);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11.5px;font-weight:500}
   .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-  select,.filters input,input[data-month],input[data-amount]{background:var(--panel);border:1px solid var(--line2);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:12.5px;font-family:inherit}
+  select,.filters input,input[data-month],input[data-amount]{background:var(--panel);border:1px solid var(--line2);color:var(--txt);border-radius:var(--radius-control);padding:6px 10px;font-size:13px;font-family:inherit;height:32px}
   /* A renewal cell the parser could not read. Amber rather than red: the app
      is on the sheet, it is only its date that cannot be used. */
   .unread-note{background:var(--warn-soft);color:var(--warn);border-radius:9px;padding:9px 12px;margin-bottom:10px;font-size:12.5px;line-height:1.5}
   .unread-note b{font-weight:600}
-  .unread-note code{background:rgba(0,0,0,.06);border-radius:4px;padding:1px 5px;font-size:12px}
+  .unread-note code{background:var(--chip);color:var(--txt);border-radius:4px;padding:1px 5px;font-size:12px;font-family:'Geist Mono',ui-monospace,monospace}
   /* The year lens: a header control, and the line that says it is on. */
-  #yearSel{font-weight:600;padding:8px 10px}
-  #yearSel:not([value=""]){border-color:var(--accent)}
+  #yearSel{font-weight:500}
+  #yearSel:not([value=""]){border-color:var(--accent);color:var(--accent-ink)}
   #yearNote{color:var(--accent-ink)}
-  select:focus,input:focus,textarea:focus{outline:2px solid rgba(42,120,214,.35);outline-offset:1px;border-color:var(--accent)}
+  /* The kit's focus ring: 2px primary, offset 2, for the keyboard only. */
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  select:focus-visible,input:focus-visible,textarea:focus-visible{border-color:var(--accent)}
   .hidden{display:none}
   /* Controls that change the sheet or the archive. Hidden unless the signed-in
      account is on the editor list — `can-edit` goes on <body> once /api/auth/me
@@ -187,7 +315,7 @@
      and the kind as a chip you can scan down rather than a word in a sentence. */
   .act-people{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
   .act-person{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;
-    background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit;color:inherit}
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit;color:inherit}
   .act-person:hover{border-color:var(--accent)}
   .act-person.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
   .act-person .cap{font-size:11px}
@@ -195,7 +323,8 @@
   .act-row{display:grid;grid-template-columns:96px 1fr auto auto;gap:12px;align-items:center;
     padding:9px 12px;border-bottom:1px solid var(--line)}
   .act-row:last-child{border-bottom:none}
-  .act-row:nth-child(even){background:var(--rowalt,rgba(127,127,127,.04))}
+  /* No zebra stripes: rows are separated by hairlines only. */
+  .act-row:hover{background:var(--row-hover)}
   .act-main{display:flex;flex-direction:column;gap:1px;min-width:0}
   .act-main b{font-weight:600}
   .act-main .cap{font-size:11px}
@@ -251,13 +380,16 @@
   .edit-note.bad{background:var(--danger-soft);color:var(--danger);border-color:transparent}
   .edit-field{display:inline-flex;align-items:center;gap:6px}
   .edit-field input{font:inherit;font-size:12.5px;border:1px solid var(--line2);border-radius:6px;padding:3px 6px;background:var(--panel);color:var(--txt);max-width:190px}
-  .mtd{font-size:10px;font-weight:600;background:var(--chip);color:var(--muted);border-radius:5px;padding:1px 5px;margin-left:5px;text-transform:none;letter-spacing:0}
-  .pill{font-size:11px;padding:2px 8px;border-radius:20px;white-space:nowrap;font-weight:600}
-  .pill.up{background:var(--danger-soft);color:var(--danger)}
-  .pill.down{background:var(--good-soft);color:var(--good)}
-  .pill.danger{background:var(--danger-soft);color:var(--danger)}
-  .pill.warn{background:var(--warn-soft);color:var(--warn)}
-  .pill.ok{background:var(--accent-soft);color:var(--accent-ink)}
+  .mtd{font-size:11px;line-height:18px;font-weight:500;background:var(--chip);color:var(--faint);border-radius:5px;padding:0 6px;margin-left:0;text-transform:none;letter-spacing:0}
+  /* Semantic colour carries meaning only: a rise in spend is red, a fall is
+     green, and anything flat stays in the text colour rather than going
+     brand-blue. The tint is dropped: the word carries the colour. */
+  .pill{font-size:12px;padding:0;border-radius:0;white-space:nowrap;font-weight:500;background:none;color:var(--muted)}
+  .pill.up{color:var(--danger)}
+  .pill.down{color:var(--good)}
+  .pill.danger{color:var(--danger)}
+  .pill.warn{color:var(--warn)}
+  .pill.ok{color:var(--muted)}
   .skeleton{color:var(--muted);text-align:center;padding:60px 0}
 
   /* ---- applications overview ---- */
@@ -272,7 +404,16 @@
   .appcell .sub{color:var(--faint);font-size:11px;margin-top:1px}
   .stage{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px}
   .stage::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
-  .stage.active{color:var(--good)} .stage.lapsed{color:var(--danger)} .stage.none{color:var(--faint)} .stage.once{color:var(--violet)} .stage.ended{color:var(--muted)}
+  /* A status is a dot and one word. Red stays for what is actually wrong, so
+     only that word is coloured; the rest read in the text colour with a
+     coloured dot, which stops a column of 89 rows reading as 89 badges. */
+  .stage{color:var(--txt);font-weight:500}
+  .stage::before{background:var(--faint)}
+  .stage.active::before{background:var(--good-dot)}
+  .stage.lapsed{color:var(--danger)} .stage.lapsed::before{background:var(--danger-dot)}
+  .stage.none::before{background:var(--faint)}
+  .stage.once::before{background:var(--s6)}
+  .stage.ended{color:var(--muted)} .stage.ended::before{background:var(--muted)}
   /* The status and renewal line under an app's name in the Monthly breakdown
      and in the narrow-screen cards. Kept to one line and nowrap: it sits in
      the sticky column, and a wrap there pushes every month cell down a row. */
@@ -296,8 +437,9 @@
 
   /* Upcoming renewals */
   .tabs{display:flex;gap:6px;margin-bottom:10px}
-  .tab-btn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 14px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
-  .tab-btn.active{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent}
+  .tab-btn{background:var(--panel);border:1px solid var(--line2);color:var(--muted);border-radius:var(--radius-control);height:32px;padding:0 14px;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit}
+  .tab-btn:hover{background:var(--chip);color:var(--txt)}
+  .tab-btn.active{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent;font-weight:600}
   .renewals{display:flex;flex-direction:column;gap:2px;max-height:clamp(240px,calc(100vh - 330px),900px);overflow:auto}
   .renewal-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line);font-size:12.5px}
   .renewal-row:last-child{border-bottom:none}
@@ -306,7 +448,7 @@
   .renewal-cost{font-weight:650;min-width:64px;text-align:right}
   .renewal-when{display:flex;align-items:center;gap:8px;flex-shrink:0}
 
-  .spike{color:var(--danger);font-weight:700}
+  .spike{color:var(--warn);font-weight:600}
   .spike::after{content:' ▲';font-size:9px}
   tbody tr{cursor:pointer}
   tbody tr:hover td{background:var(--panel2)}
@@ -454,7 +596,7 @@
   @media(max-width:1200px){.kstrip{grid-template-columns:1fr 1fr 1fr}.ktile.donut{grid-column:span 2}}
   @media(max-width:1000px){
     .side{display:none}.grid{grid-template-columns:1fr}
-    .mobnav{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:30;background:rgba(243,244,247,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:9px 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
+    .mobnav{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:30;background:var(--bg);padding:9px 14px;border-bottom:1px solid var(--line);scrollbar-width:none}
     .mobnav::-webkit-scrollbar{display:none}
     .mobnav button{flex:0 0 auto;background:var(--panel);border:1px solid var(--line2);color:var(--muted);border-radius:999px;padding:6px 13px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
     .mobnav button.active{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent}
@@ -485,18 +627,18 @@
 #spendReport{min-width:0;font-variant-numeric:tabular-nums}
 #spendReport h3{margin:24px 0 8px}
 #spendReport summary{cursor:pointer;list-style:none}
-#spendReport summary strong:first-child:before{content:'▸ ';color:#246dcc}
+#spendReport summary strong:first-child:before{content:'▸ ';color:var(--accent)}
 #spendReport details[open] summary strong:first-child:before{content:'▾ '}
 #spendReport details button{padding-left:28px}
 .rpTop,.rpCards{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .rpCards{margin:18px 0;align-items:stretch}
-.rpCards>div{background:#edf4ff;color:#143965;border-radius:12px;padding:16px;flex:1 1 155px}
+.rpCards>div{background:var(--panel2);color:var(--txt);border-radius:12px;padding:16px;flex:1 1 155px;box-shadow:var(--elev-tile)}
 .rpCards strong{display:block;font-size:21px;margin-top:6px}
 .rpLine{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;align-items:center;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--line);padding:11px 8px;width:100%;font:inherit;overflow-wrap:anywhere}
 .rpLine small{display:block;color:var(--muted);margin-top:3px}
-.rpLine i{position:absolute;bottom:0;height:3px;background:#3479d6;border-radius:3px}
+.rpLine i{position:absolute;bottom:0;height:3px;background:var(--accent);border-radius:3px}
 button.rpLine,summary .rpLine{cursor:pointer}
-button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
+button.rpLine:hover,summary:hover{background:var(--row-hover);color:var(--txt)}
 #spendReport input,#spendReport select{max-width:100%}
 #invoiceCard.fill{overflow:auto}
 #invoiceCard.fill #invChecklist:not(.hidden){min-height:260px}
@@ -506,24 +648,24 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
 <div class="app">
 <aside class="side">
   <div class="brand"><span class="mark">S</span>Saras IT Spend</div>
-  <label class="side-search">🔍 <input id="sideSearch" placeholder="Search for apps" /><kbd>/</kbd></label>
+  <label class="side-search"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg> <input id="sideSearch" placeholder="Search for apps" /><kbd>/</kbd></label>
   <div class="nav-sec">Discover</div>
-  <button class="nav-item active" data-page="overview"><span class="ico">▦</span>Overview</button>
-  <button class="nav-item" data-page="executive"><span class="ico">◈</span>Executive Overview</button>
-  <button class="nav-item" data-page="cloud"><span class="ico">☁</span>Cloud & AI Spend</button>
-  <button class="nav-item" data-page="optimize"><span class="ico">↗</span>Cost Optimization</button>
-  <button class="nav-item" data-page="calendar"><span class="ico">▤</span>Renewal Calendar</button>
-  <button class="nav-item" data-page="departments"><span class="ico">▥</span>Department Analysis</button>
-  <button class="nav-item" data-page="portfolio"><span class="ico">◎</span>Vendor Portfolio</button>
-  <button class="nav-item" data-page="applications"><span class="ico">▤</span>Applications</button>
-  <button class="nav-item" data-page="renewals"><span class="ico">📅</span>Renewals</button>
-  <button class="nav-item" data-page="invoices"><span class="ico">🧾</span>Invoices</button>
-  <button class="nav-item" data-page="documents"><span class="ico">📑</span>Agreements &amp; KYC</button>
+  <button class="nav-item active" data-page="overview"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Overview</button>
+  <button class="nav-item" data-page="executive"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 15l4-5 3 3 5-6"/></svg>Executive Overview</button>
+  <button class="nav-item" data-page="cloud"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 18a4.5 4.5 0 0 0 .3-9A6.5 6.5 0 0 0 5.4 10.6 3.7 3.7 0 0 0 6 18z"/></svg>Cloud & AI Spend</button>
+  <button class="nav-item" data-page="optimize"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 17l-6.5-6.5-4 4L3 7"/><path d="M15 17h6v-6"/></svg>Cost Optimization</button>
+  <button class="nav-item" data-page="calendar"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Renewal Calendar</button>
+  <button class="nav-item" data-page="departments"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V6a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v15"/><path d="M12 11h7a1 1 0 0 1 1 1v9"/><path d="M2 21h20M7 9h2M7 13h2M7 17h2M16 15h1M16 18h1"/></svg>Department Analysis</button>
+  <button class="nav-item" data-page="portfolio"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="13" rx="2"/><path d="M8.5 7V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2M2.5 12.5h19"/></svg>Vendor Portfolio</button>
+  <button class="nav-item" data-page="applications"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14.5h18M9 9v11"/></svg>Applications</button>
+  <button class="nav-item" data-page="renewals"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 11a8.5 8.5 0 1 0-.9 5"/><path d="M21 4v6h-6"/></svg>Renewals</button>
+  <button class="nav-item" data-page="invoices"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3.5h14v17l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6L7.4 19 5 20.5z"/><path d="M9 8h6M9 12h6"/></svg>Invoices</button>
+  <button class="nav-item" data-page="documents"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9.5 14.5l1.8 1.8 3.4-3.6"/></svg>Agreements &amp; KYC</button>
   <div class="nav-sec">Manage</div>
-  <button class="nav-item admin-only" data-page="questions"><span class="ico">❓</span>Needs your answer<span class="badge zero" id="pendingBadge">0</span></button>
-  <button class="nav-item admin-only" data-page="rules" id="navRules"><span class="ico">⚙</span>Filing rules</button>
-  <button class="nav-item" data-page="passwords"><span class="ico">🔑</span>Password</button>
-  <button class="nav-item admin-only" data-page="activity"><span class="ico">👣</span>Activity</button>
+  <button class="nav-item admin-only" data-page="questions"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.3-2.4 3.8"/><path d="M12 17.3h.01"/></svg>Needs your answer<span class="badge zero" id="pendingBadge">0</span></button>
+  <button class="nav-item admin-only" data-page="rules" id="navRules"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>Filing rules</button>
+  <button class="nav-item" data-page="passwords"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3.5M15.5 12v2.5"/></svg>Password</button>
+  <button class="nav-item admin-only" data-page="activity"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-7 4.5 14 2.5-7h4.5"/></svg>Activity</button>
   <div class="side-foot">
     <div class="who" id="whoami"></div>
     <div class="sub"><span class="dot" id="syncDot"></span><span id="syncLabel">Connecting to SharePoint…</span></div>
@@ -540,15 +682,15 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
   <select id="yearSel" title="Scope every spend figure on every page to one calendar year"><option value="">All years</option></select>
   <button class="btn ghost maint-toggle admin-only" id="maintToggle" aria-expanded="false">⋯ Maintenance</button>
   <div class="toolbar admin-only" id="toolbar">
-    <button class="btn ghost" id="fixTotalsBtn">🧮 Check Totals</button>
-    <button class="btn ghost" id="periodsBtn" title="Re-read every archived invoice's billing period and re-file the ones that were filed by their arrival date">🗓 Recheck Periods</button>
-    <button class="btn ghost" id="amountsBtn">💰 Update Amounts</button>
+    <button class="btn ghost" id="fixTotalsBtn">Check Totals</button>
+    <button class="btn ghost" id="periodsBtn" title="Re-read every archived invoice's billing period and re-file the ones that were filed by their arrival date">Recheck Periods</button>
+    <button class="btn ghost" id="amountsBtn">Update Amounts</button>
     <input type="file" id="amountsFile" accept=".xlsx,.xlsm,.xls,.csv" class="hidden" />
     <!-- Kept for their handlers; the two action tiles in the KPI strip are the visible controls. -->
-    <button class="btn ghost hidden" id="importBtn">📥 Import Invoices</button>
-    <button class="btn ghost" id="tidyBtn">🧹 Tidy Archive</button>
-    <button class="btn ghost" id="refreshBtn">↻ Refresh now</button>
-    <button class="btn primary hidden" id="mailSyncBtn">📧 Fetch Invoices</button>
+    <button class="btn ghost hidden" id="importBtn">Import Invoices</button>
+    <button class="btn ghost" id="tidyBtn">Tidy Archive</button>
+    <button class="btn ghost" id="refreshBtn">Refresh now</button>
+    <button class="btn primary hidden" id="mailSyncBtn">Fetch Invoices</button>
   </div>
 </header>
 
@@ -561,7 +703,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
     <div class="kstrip" id="kpis" data-page="overview"></div>
 
     <div class="card" id="pendingCard" data-page="questions rules" style="order:4">
-      <h3>❓ Needs your answer</h3>
+      <h3>Needs your answer</h3>
       <div class="cap">Invoices the sync would not file without asking — no rule names the sender, the vendor bills several rows and nothing in the invoice picks one, or nothing says which month it bills. Answer here or in your Slack DM: the file moves into its folder, the month is totalled and ticked, and the answer is remembered as a rule.</div>
       <div id="pendingStatus" class="cap" style="margin:8px 0"></div>
       <div id="pendingList"></div>
@@ -583,7 +725,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
     </div>
 
     <div class="card" id="renewalsCard" data-page="renewals" style="order:5">
-      <h3>📅 Upcoming Renewals</h3>
+      <h3>Upcoming Renewals</h3>
       <div class="cap" id="renewalsCap">Yearly renewals in the next 6 months, and every monthly renewal in the current month, with expected cost (click a row for full detail)</div>
       <div class="tabs" id="renewalTabs">
         <button class="tab-btn active" data-tab="yearly" id="renewTabYearly">Yearly</button>
@@ -633,14 +775,14 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
     </div>
 
     <div class="card" data-page="overview" style="order:7">
-      <h3>🔮 Annual Run-Rate Projection</h3>
+      <h3>Annual Run-Rate Projection</h3>
       <div class="cap">What each app costs per year at its current rate. Monthly apps use a trailing 3-month average (smooths volatile cloud/API metering); annual, half-yearly and quarterly charges are spread over their billing cycle rather than counted every month. One-time purchases and cancelled apps are excluded.</div>
       <div class="chartwrap sm"><canvas id="runrateChart" role="img" aria-label="Applications ranked by annualised run-rate"></canvas></div>
       <div id="runrateNote" class="cap" style="margin-top:10px"></div>
     </div>
 
     <div class="card" id="invoiceCard" data-page="invoices" style="order:8">
-      <h3>🧾 Invoice Checklist</h3>
+      <h3>Invoice Checklist</h3>
       <div class="cap">Which invoices are actually on file, per app and per month, set against the months the sheet records a charge for. Click a cell to open that app's invoices.</div>
       <div class="tabs" id="invTabs">
         <button class="tab-btn active" data-invtab="checklist">Checklist</button>
@@ -675,7 +817,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
     </div>
 
     <div class="card" id="docsCard" data-page="documents" style="order:9">
-      <h3>📑 Agreements &amp; KYC</h3>
+      <h3>Agreements &amp; KYC</h3>
       <div class="cap">Each vendor's signed agreement, order form and KYC paperwork, read straight from the SharePoint <span id="docsRootName">contracts</span> folder. These are contracts, not bills — nothing here is filed into the invoice archive or counted on the Invoice Checklist.</div>
       <div class="filters">
         <select id="docsFilter">
@@ -698,7 +840,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
     </div>
 
     <div class="card" id="loginsCard" data-page="passwords" style="order:10">
-      <h3>🔑 Passwords</h3>
+      <h3>Passwords</h3>
       <div class="cap">The workbook's <b>Invoices mail id</b> sheet: where each app's invoices arrive, and the login used to fetch them. Passwords stay hidden until you reveal them.</div>
       <div class="filters">
         <select id="loginFilter">
@@ -710,7 +852,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
         <input id="loginSearch" placeholder="Search app / mail id / POC…" style="min-width:240px" />
         <div class="grow"></div>
         <span class="chip" id="loginCount" style="align-self:center"></span>
-        <button class="btn ghost" id="loginReveal">👁 Show all</button>
+        <button class="btn ghost" id="loginReveal">Show all</button>
         <button class="btn ghost" id="loginReload" title="Read the sheet again">↻ Reload sheet</button>
       </div>
       <div id="loginStatus" class="cap" style="margin-bottom:10px"></div>
@@ -718,7 +860,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
     </div>
 
     <div class="card admin-only" id="activityCard" data-page="activity" style="order:11">
-      <h3>👣 Activity</h3>
+      <h3>Activity</h3>
       <div class="cap">Who signed in, who ran the invoice jobs, and every cell this app has written — newest first. Sign-ins and runs come from <b>_activity-log.json</b>; the cell writes are the same audit trail the sheet keeps in <b>_amount-log.json</b>.</div>
       <div class="filters">
         <select id="actKind">
@@ -759,7 +901,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
         <div class="grow"></div>
         <span class="chip" id="rowCount"></span>
         <button class="btn ghost hidden" id="monthWindowBtn"></button>
-        <button class="btn ghost admin-only" id="addAppBtn">＋ Add app</button>
+        <button class="btn ghost admin-only" id="addAppBtn">+ Add app</button>
         <button class="btn ghost" id="exportBtn">⬇ Export</button>
       </div>
       <div class="ov" id="appsOverview"></div>
@@ -783,7 +925,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
 
       <div class="modal-invoices">
         <div class="modal-invoices-head">
-          <h4>📎 Invoices</h4>
+          <h4>Invoices</h4>
           <button class="btn ghost" id="modalUploadBtn">⬆ Upload PDF</button>
           <input type="file" id="modalUploadFile" accept="application/pdf" class="hidden" />
         </div>
@@ -796,7 +938,7 @@ button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
   <div class="modal-overlay" id="addAppOverlay">
     <div class="modal" style="max-width:560px">
       <div class="modal-head">
-        <h3>＋ Add an application</h3>
+        <h3>Add an application</h3>
         <button class="modal-close" id="addAppClose">✕</button>
       </div>
       <div class="cap">A new row in the Spendings sheet, directly above the Total row, and the same row in the Invoices tracker so its months can be ticked. The month figures stay empty — they come from the invoices, or you can type one into the breakdown afterwards.</div>
@@ -907,8 +1049,28 @@ const fmtCell = n => {
 // The validated categorical order for the light surface (dataviz palette):
 // assigned in this order, never cycled, and a single series takes slot 1.
 // Slots 3–5 sit under 3:1 on white, so they only ever appear beside a label.
-const COLORS = ['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300','#4a3aa7','#e34948'];
-const SERIES = { apps: COLORS[0], laptops: COLORS[1], renewals: COLORS[2] };
+// No hex colours in components: every chart colour is a token, read once per
+// theme. --s1…6 are the design system's chart 1–6, in order, which passed its
+// contrast and colour-blind checks in both themes and are not to be re-picked;
+// 7 and 8 are brand-primary-300 and status-magenta.
+const tok = (name, fallback) => {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (v) return v;
+  } catch (e) {}
+  return fallback;
+};
+let COLORS = [];
+// A chart's own canvas cannot read a CSS variable, so the values are resolved
+// into plain strings whenever the theme changes and the charts are redrawn.
+function readPalette(){
+  COLORS = ['--s1','--s2','--s3','--s4','--s5','--s6','--s7','--s8']
+    .map((v, i) => tok(v, ['#3f3de2','#e2622b','#1a9bb5','#c08400','#d6457e','#a35ce8','#7977eb','#c2255c'][i]));
+  SERIES.apps = COLORS[0]; SERIES.laptops = COLORS[1]; SERIES.renewals = COLORS[2];
+  return COLORS;
+}
+const SERIES = { apps: '', laptops: '', renewals: '' };
+readPalette();
 let charts = {};
 let appRows = [];      // from live API (always USD)
 let lastSyncedAt = null;
@@ -1483,7 +1645,7 @@ $('#tidyBtn').onclick = async () => {
       after.push(`\n${out.failed.length} could not be moved:`);
       out.failed.slice(0,10).forEach(f => after.push(`  · ${(f.move&&f.move.from)||'?'}: ${f.error}`));
     }
-    after.push('\nRun 📧 Fetch Invoices to re-total the months that changed.');
+    after.push('\nRun Fetch Invoices to re-total the months that changed.');
     alert(after.join('\n'));
     loadInventory(true);
   }catch(err){
@@ -1779,6 +1941,7 @@ function renderKPIs(all){
     : (hasThisMonth ? '' : 'not entered in the sheet yet');
 
   $('#kpis').innerHTML = `
+    <div class="kpanel">
     <div class="ktile accent">
       <div><div class="lab">Actual spend · ${VIEW_YEAR ? yearLabel('to date') : 'to date'}</div><div class="val">${fmtUSD(toDate)}</div><div class="hint">${billedMonths} month${billedMonths===1?'':'s'} billed · ${fmtUSD(lapTotal)} of it hardware${planned ? ` · ${fmtUSD(planned)} budgeted ahead, not yet billed` : ''}</div></div>
       <div class="kmini"><div class="lab">Monthly run-rate</div><div class="val">${fmtUSD(rr)}</div></div>
@@ -1791,13 +1954,14 @@ function renderKPIs(all){
       <div><div class="lab">Spend · ${monthLabel(thisKey)}${yearIsPast() ? '' : ' <span class="mtd">month to date</span>'}</div><div class="val">${fmtUSD(thisMonth)}</div><div class="hint">${closedLine}</div></div>
       <div class="kmini"><div class="lab">Annualised run-rate</div><div class="val">${fmtUSD(annual)}</div></div>
     </div>
+    </div>
     <div class="ktile donut">
       <div class="donutwrap"><canvas id="deptChart" role="img" aria-label="Spend by department over ${periodLabel()}"></canvas><div class="center">${VIEW_YEAR ? VIEW_YEAR + '<br>by' : 'Last 12<br>months by'}<br>department</div></div>
       <div class="donut-legend" id="deptLegend"></div>
     </div>
     <div class="ktiles-actions admin-only">
-      <button class="atile fetch" id="tileFetch"><span class="ic">📧</span>Fetch invoices from the mailbox</button>
-      <button class="atile import" id="tileImport"><span class="ic">📥</span>Import invoices from a folder</button>
+      <button class="atile fetch" id="tileFetch"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Fetch invoices from the mailbox</button>
+      <button class="atile import" id="tileImport"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l2-3h5l1.6 2.2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v5m0 0l-2-2m2 2l2-2"/></svg>Import invoices from a folder</button>
     </div>`;
   $('#tileFetch').onclick = () => $('#mailSyncBtn').click();
   $('#tileImport').onclick = () => $('#importBtn').click();
@@ -1810,13 +1974,29 @@ function destroy(id){ if(charts[id]){charts[id].destroy(); delete charts[id];} }
 window.addEventListener('resize', () => {
   for (const id of Object.keys(charts)) { try { charts[id].resize(); } catch {} }
 });
-Chart.defaults.color = '#6b7385';
-Chart.defaults.borderColor = 'rgba(21,26,36,.08)';
-Chart.defaults.font.family = "'Inter','Segoe UI',system-ui,Arial";
-Chart.defaults.font.size = 11.5;
-// Recessive chrome, thin marks, one tooltip style everywhere.
-const GRID = { color: 'rgba(21,26,36,.06)', drawTicks: false };
-const TOOLTIP = { backgroundColor: '#ffffff', borderColor: '#e7e9ef', borderWidth: 1, titleColor: '#151a24', bodyColor: '#6b7385', padding: 10, cornerRadius: 8, displayColors: true, boxPadding: 4, titleFont: { weight: '700' } };
+// Chart chrome from the tokens too, so a chart is legible on the graphite
+// surfaces rather than drawing light-mode hairlines over them.
+let GRID = {}, TOOLTIP = {};
+function readChartChrome(){
+  Chart.defaults.color = tok('--faint', '#6a6d80');
+  Chart.defaults.borderColor = tok('--grid', '#e8e8ee');
+  Chart.defaults.font.family = "'Geist','Geist Variable',ui-sans-serif,system-ui,sans-serif";
+  Chart.defaults.font.size = 11.5;
+  // Recessive chrome, thin marks, one tooltip style everywhere.
+  GRID = { color: tok('--grid', '#e8e8ee'), drawTicks: false };
+  TOOLTIP = { backgroundColor: tok('--panel', '#ffffff'), borderColor: tok('--line2', '#dcdce4'), borderWidth: 1,
+    titleColor: tok('--txt', '#191b1e'), bodyColor: tok('--muted', '#535768'), padding: 10, cornerRadius: 8,
+    displayColors: true, boxPadding: 4, titleFont: { weight: '600' } };
+}
+readChartChrome();
+// Dark is designed, not inverted, and it follows the operating system: when it
+// flips, the palette and the chrome are read again and the page is redrawn.
+try {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    readPalette(); readChartChrome();
+    if (window.MODEL) build();
+  });
+} catch (e) {}
 // A vertical hairline through the hovered month, as on the reference design.
 const CROSSHAIR = { id: 'crosshair', afterDraw(chart) {
   const act = chart.tooltip && chart.tooltip.getActiveElements ? chart.tooltip.getActiveElements() : [];
@@ -2056,7 +2236,7 @@ function renderDept(all){
   const rest = g.slice(6).reduce((s, x) => s + x[1], 0);
   if (rest > 0) top.push(['Others', rest]);
   const total = top.reduce((s, x) => s + x[1], 0) || 1;
-  const cols = top.map((x, i) => x[0] === 'Others' ? '#c4c9d6' : COLORS[i]);
+  const cols = top.map((x, i) => x[0] === 'Others' ? tok('--line2', '#dcdce4') : COLORS[i]);
   $('#deptLegend').innerHTML = top.map((x, i) =>
     `<div><span class="sw" style="background:${cols[i]}"></span><span class="nm" title="${x[0]}">${x[0]}</span><span class="v">${fmtUSD(x[1])}</span></div>`).join('')
     || `<div class="cap">No spend in ${periodLabel()}</div>`;
@@ -2168,7 +2348,7 @@ function renderWindowBtn(){
   const btn = $('#monthWindowBtn');
   if (!btn) return;
   const n = ALL_MONTHS.length;
-  btn.textContent = monthWindow > 0 ? `📅 Last ${monthWindow} months` : `📅 All ${n} months`;
+  btn.textContent = monthWindow > 0 ? `Last ${monthWindow} months` : `All ${n} months`;
   btn.title = monthWindow > 0
     ? `Showing the last ${monthWindow} months. Click to show all ${n}.`
     : `Showing all ${n} months on record. Click to show the last ${MONTH_WINDOW}.`;
@@ -2438,10 +2618,11 @@ function draw(){
 let appsTab = 'overview';
 let ovSort = { key: 'annual', dir: -1 };
 
-const AVATAR_HUES = ['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#4a3aa7'];
+const AVATAR_HUES = () => COLORS.slice(0, 6);
 function avatarStyle(name){
   let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const c = AVATAR_HUES[h % AVATAR_HUES.length];
+  const hues = AVATAR_HUES();
+  const c = hues[h % hues.length];
   return `background:${c}1f;color:${c}`;
 }
 const initials = (name) => String(name||'').split(/[\s()]+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('') || '·';
@@ -2648,7 +2829,7 @@ function drawVendors(){
     <div class="cap" style="margin-bottom:10px">
       Applications grouped by the supplier actually being paid, over ${periodLabel()}.
       <b>${fmtUSD(cloudSpend)}</b> of ${fmtUSD(total)} is cloud and AI (${total?Math.round(cloudSpend/total*100):0}%).
-      <button class="btn ghost" id="vendCloud" style="margin-left:8px">${vendorCloudOnly ? '↩ Show every vendor' : '☁ Cloud &amp; AI only'}</button>
+      <button class="btn ghost" id="vendCloud" style="margin-left:8px">${vendorCloudOnly ? 'Show every vendor' : 'Cloud &amp; AI only'}</button>
     </div>
     <div class="loginwrap"><table><thead><tr>
       <th>Vendor</th><th>Applications</th><th class="num">${VIEW_YEAR ? `Spend · ${VIEW_YEAR}` : 'Spend · last 12 mo'}</th><th class="num">Monthly run-rate</th><th class="num">Share</th>
@@ -3135,7 +3316,7 @@ async function loadDocuments(force){
 function renderDocuments(){
   const box = $('#docsList'), summary = $('#docsSummary');
   if (!docsData){
-    box.innerHTML = '<button class="btn" id="docsLoad">📑 Load agreements &amp; KYC from SharePoint</button>';
+    box.innerHTML = '<button class="btn" id="docsLoad">Load agreements &amp; KYC from SharePoint</button>';
     $('#docsLoad').onclick = () => loadDocuments(false);
     $('#docsCount').textContent = '';
     summary.innerHTML = '';
@@ -3257,7 +3438,7 @@ async function loadLogins(force){
 function renderLogins(){
   const box = $('#loginTable');
   if (!loginRows){
-    box.innerHTML = '<button class="btn" id="loginLoad">🔑 Load logins from the sheet</button>';
+    box.innerHTML = '<button class="btn" id="loginLoad">Load logins from the sheet</button>';
     $('#loginLoad').onclick = () => loadLogins(false);
     $('#loginCount').textContent = '';
     return;
@@ -3273,14 +3454,14 @@ function renderLogins(){
   });
   const withPw = loginRows.filter(r => r.password).length;
   const allShown = withPw > 0 && loginRows.every((r, i) => !r.password || loginRevealed.has(i));
-  $('#loginReveal').textContent = allShown ? '🙈 Hide all' : '👁 Show all';
+  $('#loginReveal').textContent = allShown ? 'Hide all' : 'Show all';
   $('#loginCount').textContent = `${rows.length} of ${loginRows.length}`;
   if (!rows.length){ box.innerHTML = '<div class="cap">Nothing matches.</div>'; return; }
   const dash = v => loginEsc(v) || '<span class="cap">—</span>';
   box.innerHTML = `<div class="loginwrap"><table><thead><tr><th>Application</th><th>Department</th><th>POC</th><th>Invoice mail id</th><th>Status</th><th>Login mail id</th><th>Password</th></tr></thead><tbody>${rows.map(({ r, i }) => {
     const shown = loginRevealed.has(i);
     const pw = r.password
-      ? `<span class="pw${shown ? '' : ' masked'}">${shown ? loginEsc(r.password) : '••••••••'}</span><button class="iconbtn" data-toggle="${i}" title="${shown ? 'Hide' : 'Reveal'}">${shown ? '🙈' : '👁'}</button><button class="iconbtn" data-copy="${i}" title="Copy password">📋</button>`
+      ? `<span class="pw${shown ? '' : ' masked'}">${shown ? loginEsc(r.password) : '••••••••'}</span><button class="iconbtn" data-toggle="${i}" title="${shown ? 'Hide' : 'Reveal'}">${shown ? 'Hide' : 'Show'}</button><button class="iconbtn" data-copy="${i}" title="Copy password">Copy</button>`
       : (loginIsSso(r) ? '<span class="chip">SSO</span>' : '<span class="cap">—</span>');
     return `<tr><td><b>${loginEsc(r.app)}</b></td><td>${dash(r.dept)}</td><td>${dash(r.poc)}</td><td>${dash(r.invoiceMail)}</td><td>${dash(r.status)}</td><td>${dash(r.loginMail)}</td><td>${pw}</td></tr>`;
   }).join('')}</tbody></table></div>`;
@@ -3297,7 +3478,7 @@ function renderLogins(){
     }catch{
       b.textContent = '✗'; b.title = 'Copy blocked by the browser — reveal and select it instead';
     }
-    setTimeout(() => { b.textContent = '📋'; }, 1200);
+    setTimeout(() => { b.textContent = 'Copy'; }, 1200);
   });
 }
 $('#loginSearch').oninput = renderLogins;
@@ -3372,7 +3553,7 @@ function openModal(name, month){
     type:'line',
     data:{labels:ALL_MONTHS.map(monthLabel),datasets:[{
       label:g.name, data:ALL_MONTHS.map(m=>g[m]??null),
-      borderColor:COLORS[0], backgroundColor:'rgba(57,135,229,.12)', fill:true, tension:.3, borderWidth:2, pointRadius:2, pointHitRadius:12,
+      borderColor:COLORS[0], backgroundColor:'color-mix(in srgb, ' + COLORS[0] + ' 14%, transparent)', fill:true, tension:.3, borderWidth:2, pointRadius:2, pointHitRadius:12,
       pointRadius:ALL_MONTHS.map(m=>g._spikes&&g._spikes[m]?6:3),
       pointBackgroundColor:ALL_MONTHS.map(m=>g._spikes&&g._spikes[m]?'#ff6b6b':'#6c8cff'),
       spanGaps:true
@@ -4337,7 +4518,7 @@ async function runMailSync(rescan){
 function tileBusy(sel, label){
   const tile = $(sel);
   if (!tile) return;
-  if (label){ tile.dataset.orig = tile.dataset.orig || tile.innerHTML; tile.innerHTML = `<span class="ic">⏳</span>${label}`; tile.disabled = true; }
+  if (label){ tile.dataset.orig = tile.dataset.orig || tile.innerHTML; tile.innerHTML = `${label}`; tile.disabled = true; }
   else if (tile.dataset.orig){ tile.innerHTML = tile.dataset.orig; tile.disabled = false; }
 }
 
@@ -4453,7 +4634,7 @@ $('#periodsBtn').onclick = async () => {
         'name-disagrees': 'filed loose, and the month in the name disagrees with the period the invoice bills',
         undated: 'filed loose with no month in the name and none stated inside — needs a month folder',
         unreadable: 'the PDF could not be read',
-        nested: 'sitting deeper than a plain month folder — try 🧹 Tidy Archive',
+        nested: 'sitting deeper than a plain month folder — try Tidy Archive',
         other: 'left alone for another reason',
       };
       const byKind = new Map();

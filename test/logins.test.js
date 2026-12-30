@@ -75,7 +75,9 @@ test('a workbook without the sheet fails with a message that names the tabs', ()
 
 test('the dashboard has a Password sidebar item that fetches the sheet on demand', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(html, /<button class="nav-item" data-page="passwords">[^<]*<span class="ico">🔑<\/span>Password<\/button>/);
+  // The icon is an inline stroke SVG, as every rail icon is since the page
+  // took the Saras design language; what this pins is the row itself.
+  assert.match(html, /<button class="nav-item" data-page="passwords"><svg class="ico"[^>]*>.*?<\/svg>Password<\/button>/);
   assert.match(html, /<div class="card" id="loginsCard"/);
   assert.match(html, /\/api\/spend-data\?sheet=logins/);
   // Only on demand: the poll that feeds the dashboard must not carry logins.
