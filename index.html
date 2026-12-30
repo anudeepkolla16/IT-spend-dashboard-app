@@ -1074,7 +1074,14 @@ button.rpLine:hover,summary:hover{background:var(--row-hover);color:var(--txt)}
 
 <script>
 const $ = s => document.querySelector(s);
-const fmtUSD = n => '$' + Math.round(n||0).toLocaleString('en-US');
+// Money is written to the cent, everywhere a full amount is shown. The sheet
+// holds cents (AWS at 2,260.67, Adobe at 37.16) and the Activity log and the
+// sync report have always quoted them, so rounding here made the same charge
+// read two ways on two pages.
+// The sign goes before the currency, not inside it: $-1,486.30 was what the
+// old formatter produced too, and it reads as a typo.
+const fmtUSD = n => (Number(n||0) < 0 ? '-$' : '$')
+  + Math.abs(Number(n||0)).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmtShort = n => {
   n = n||0;
   const sign = n < 0 ? '-' : '';
@@ -1084,10 +1091,13 @@ const fmtShort = n => {
   if (abs >= 1e3) return sign + '$' + (abs/1e3).toFixed(1) + 'K';
   return sign + '$' + Math.round(abs);
 };
+// A month cell in the breakdown. It used to abbreviate — 2,260.67 showed as
+// "2.3K" — which is exactly the figure someone is checking against the sheet,
+// so it is written out. An empty cell stays empty: nothing charged and zero
+// charged are different answers.
 const fmtCell = n => {
   n = n||0; if (!n) return '';
-  if (Math.abs(n) >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'K';
-  return String(Math.round(n));
+  return Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 };
 // The validated categorical order for the light surface (dataviz palette):
 // assigned in this order, never cycled, and a single series takes slot 1.
@@ -2688,9 +2698,9 @@ function draw(){
     ${months.map(m=>{
       const partial = isPartialMonth(m);
       return `<td class="num${partial?' mtd-col':''}" title="${monthLabel(m)}: ${fmtUSD(foot.byMonth[m])} across ${foot.countByMonth[m]} app${foot.countByMonth[m]===1?'':'s'}${partial?' — still being billed, so this is the month so far':''}">${
-        foot.countByMonth[m] ? fmtShort(foot.byMonth[m]) : '—'}</td>`;
+        foot.countByMonth[m] ? fmtUSD(foot.byMonth[m]) : '—'}</td>`;
     }).join('')}
-    <td class="num total" title="Every month above, added up${months.length < ALL_MONTHS.length ? ` — the ${months.length} on screen, not all ${ALL_MONTHS.length} on record` : ''}">${fmtShort(foot.grand)}</td></tr>` : '';
+    <td class="num total" title="Every month above, added up${months.length < ALL_MONTHS.length ? ` — the ${months.length} on screen, not all ${ALL_MONTHS.length} on record` : ''}">${fmtUSD(foot.grand)}</td></tr>` : '';
 
   $('#tblCards').innerHTML = pivoted.map(g=>{
     const lastM = [...ALL_MONTHS].reverse().find(m=>g[m]!=null);
