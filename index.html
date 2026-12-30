@@ -341,6 +341,11 @@
 
   /* Invoice checklist */
   .inv-summary{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  #invoicePriorities{margin:16px 0}
+  #invoicePriorities h4{margin:0}
+  #invoicePriorities button{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;text-align:left;margin:4px 0;white-space:normal;min-height:44px}
+  #invoicePriorities button span:first-child{overflow-wrap:anywhere}
+  #invoicePriorities button span:last-child{font-variant-numeric:tabular-nums;color:var(--txt)}
   .amt-pill.clickable{cursor:pointer;user-select:none}
   .amt-pill.clickable:hover{filter:brightness(.97)}
   .amt-pill.clickable.on{box-shadow:0 0 0 2px var(--txt) inset}
@@ -473,6 +478,28 @@
     .kstrip{grid-template-columns:1fr}.ktile.donut{grid-column:auto}
     .ktiles-actions{grid-template-columns:1fr}
   }
+
+.side{overflow-y:auto}
+.side>*{flex-shrink:0}
+#spendReport.fill{display:block;overflow:auto}
+#spendReport{min-width:0;font-variant-numeric:tabular-nums}
+#spendReport h3{margin:24px 0 8px}
+#spendReport summary{cursor:pointer;list-style:none}
+#spendReport summary strong:first-child:before{content:'▸ ';color:#246dcc}
+#spendReport details[open] summary strong:first-child:before{content:'▾ '}
+#spendReport details button{padding-left:28px}
+.rpTop,.rpCards{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rpCards{margin:18px 0;align-items:stretch}
+.rpCards>div{background:#edf4ff;color:#143965;border-radius:12px;padding:16px;flex:1 1 155px}
+.rpCards strong{display:block;font-size:21px;margin-top:6px}
+.rpLine{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;align-items:center;background:transparent;color:inherit;border:0;border-bottom:1px solid var(--line);padding:11px 8px;width:100%;font:inherit;overflow-wrap:anywhere}
+.rpLine small{display:block;color:var(--muted);margin-top:3px}
+.rpLine i{position:absolute;bottom:0;height:3px;background:#3479d6;border-radius:3px}
+button.rpLine,summary .rpLine{cursor:pointer}
+button.rpLine:hover,summary:hover{background:#eff6ff;color:#123c78}
+#spendReport input,#spendReport select{max-width:100%}
+#invoiceCard.fill{overflow:auto}
+#invoiceCard.fill #invChecklist:not(.hidden){min-height:260px}
 </style>
 </head>
 <body>
@@ -482,6 +509,12 @@
   <label class="side-search">🔍 <input id="sideSearch" placeholder="Search for apps" /><kbd>/</kbd></label>
   <div class="nav-sec">Discover</div>
   <button class="nav-item active" data-page="overview"><span class="ico">▦</span>Overview</button>
+  <button class="nav-item" data-page="executive"><span class="ico">◈</span>Executive Overview</button>
+  <button class="nav-item" data-page="cloud"><span class="ico">☁</span>Cloud & AI Spend</button>
+  <button class="nav-item" data-page="optimize"><span class="ico">↗</span>Cost Optimization</button>
+  <button class="nav-item" data-page="calendar"><span class="ico">▤</span>Renewal Calendar</button>
+  <button class="nav-item" data-page="departments"><span class="ico">▥</span>Department Analysis</button>
+  <button class="nav-item" data-page="portfolio"><span class="ico">◎</span>Vendor Portfolio</button>
   <button class="nav-item" data-page="applications"><span class="ico">▤</span>Applications</button>
   <button class="nav-item" data-page="renewals"><span class="ico">📅</span>Renewals</button>
   <button class="nav-item" data-page="invoices"><span class="ico">🧾</span>Invoices</button>
@@ -524,6 +557,7 @@
   <div id="loading" class="skeleton">Loading spend data from SharePoint…</div>
 
   <div id="dash" class="hidden">
+    <section id="spendReport" class="card offpage" data-page="executive cloud optimize calendar departments portfolio"></section>
     <div class="kstrip" id="kpis" data-page="overview"></div>
 
     <div class="card" id="pendingCard" data-page="questions rules" style="order:4">
@@ -624,9 +658,11 @@
         <button class="btn ghost" id="invRefresh">↻ Rescan archive</button>
         <button class="btn ghost" id="invTrackBtn" title="Tick the workbook's Invoices tracker sheet for every month this list shows an invoice for">✓ Update Excel tracker</button>
       </div>
+      <div class="cap">Summary across all applications through the reporting month. File counts cover the full archive.</div>
       <div class="inv-summary" id="invSummary"></div>
       <div class="inv-focusnote hidden" id="invFocusNote"></div>
       <div id="invStatus" class="cap" style="margin-bottom:10px"></div>
+      <section id="invoicePriorities" hidden></section>
       <div id="invChecklist"></div>
       <div id="invFiles" class="hidden"></div>
       <div class="inv-legend" id="invLegend">
@@ -1588,6 +1624,7 @@ function build(){
   renderTop(all.filter(r=>r.kind==='Apps'));
   renderRunRate(all.filter(r=>r.kind==='Apps'));
   setupTable(all);
+  drawReport();
   if (!routeApplied){ routeApplied = true; applyRouteParams(parseRoute(location.hash).params); draw(); }
   // The checklist joins the archive to the sheet, so it can only be drawn once
   // setupTable has populated ALL_MONTHS and window.PIVOTED.
@@ -2559,7 +2596,7 @@ const VENDOR_FAMILIES = {
   Salesforce:  ['SLACK'],
   Microsoft:   ['MICROSOFT(Tata Tele)'],
   Amazon:      ['AWS'],
-  Atlassian:   ['JetBrains'],
+  JetBrains:   ['JetBrains'],
 };
 const CLOUD_AI = [
   'Google cloud', 'AWS', 'Render', 'Vercel',                                  // infrastructure
@@ -2732,8 +2769,187 @@ document.addEventListener('keydown', async (e) => {
    Hash routes rather than paths: the app is one static file behind an auth
    gate, and a real path would need a rewrite for every route plus a server
    round trip to show a section that is already loaded. */
+
+// Management views use the full pivot, independent of application search.
+function reportData(page, pivot, months, rates, events, end, closed, filter){
+  const sum = list => list.reduce((s,v)=>s+v,0);
+  const last = addMonths(closed,-1), prior = addMonths(closed,-2);
+  const rows = pivot.map(g=>{
+    const dept = g.dept || 'Unassigned';
+    const group = !isCloudAi(g.name) ? '' : ['aws','googlecloud','vercel','render'].includes(vendNorm(g.name)) ? 'Infrastructure' : 'AI';
+    const actual = sum(months.map(m=>g[m]||0));
+    const change = g[last]!=null && g[prior]!=null ? g[last]-g[prior] : null;
+    const rate = rates.get(g.name)?.m || 0;
+    return {g,dept,group,actual,change,rate,vendor:vendorOf(g.name)};
+  }).filter(r=> (page==='departments'||page==='executive'||r.g.kind!=='Laptops') && (page!=='cloud'||r.group) && (!filter || r.dept===filter));
+  const groups = new Map();
+  for (const r of rows){
+    const key = page==='portfolio'?r.vendor:r.dept;
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  const byName = new Map(rows.map(r=>[r.g.name,r]));
+  const due = events.filter(e=>byName.has(e.name)&&e.days>=0&&e.days<=90).sort((a,b)=>a.days-b.days);
+  return {rows,groups,due,byName,last,prior,total:sum(rows.map(r=>r.actual)),run:sum(rows.map(r=>r.rate))};
+}
+function drawReport(){
+  const panel = $('#spendReport'), page = currentPage;
+  if(!panel || !panel.dataset.page.split(' ').includes(page) || !window.PIVOT_ALL) return;
+  const el = (host,tag,txt,cls)=>{
+    const node=document.createElement(tag);
+    if(txt!=null) node.textContent=txt;
+    if(cls) node.className=cls;
+    host.append(node);
+    return node;
+  };
+  const end=viewMonthKey(0), closed=closingKey();
+  const months=ALL_MONTHS.filter(m=>m<=end && m>=addMonths(end,-11)).sort();
+  const key=page+'-'+end;
+  const same=panel.dataset.scope===key;
+  const selected=same?panel.querySelector('select')?.value:'';
+  const saved=same?panel.querySelector('input')?.value:'';
+  panel.dataset.scope=key;
+  panel.replaceChildren();
+  const top=el(panel,'div',null,'rpTop');
+  el(top,'strong',months.length?monthLabel(months[0])+' – '+monthLabel(months.at(-1))+' · USD'+(months.includes(closed)?' · current month partial':''):'No actuals in this period');
+  const pick=el(top,'select');
+  pick.setAttribute('aria-label','Department');
+  el(pick,'option','All departments').value='';
+  for(const d of [...new Set(window.PIVOT_ALL.map(g=>g.dept||'Unassigned'))].sort()) el(pick,'option',d).selected=d===selected;
+  pick.onchange=()=>{const input=panel.querySelector('input');if(input)input.value='';drawReport();};
+  const rates=new Map(trailingRunRateByApp(window.MODEL.filter(r=>r.kind==='Apps'),closed).map(r=>[r.name,r]));
+  const {rows,groups,due,byName,last,prior,total,run}=reportData(page,window.PIVOT_ALL,months,rates,window.RENEWAL_ITEMS||[],end,closed,pick.value);
+  const sum=(list,fn)=>list.reduce((s,r)=>s+fn(r),0);
+  const cards=el(panel,'div',null,'rpCards');
+  function metric(label,value){
+    const card=el(cards,'div');
+    el(card,'small',label);
+    return el(card,'strong',value);
+  }
+  const note=t=>el(panel,'p',t,'cap');
+  const title=t=>el(panel,'h3',t);
+  const pct=v=>total?(100*v/total).toFixed(1)+'%':'—';
+  function line(host,label,detail,amount,max,action){
+    const b=el(host,action?'button':'div',null,'rpLine');
+    if(action){b.type='button';b.onclick=action;}
+    const left=el(b,'div');
+    el(left,'strong',label);
+    el(left,'small',detail);
+    el(b,'strong',amount);
+    if(max>0) el(b,'i').style.width=Math.min(100,Math.max(0,parseFloat(amount.replace(/[$,]/g,''))/max))+'%';
+  }
+  function apps(host,list){
+    const sorted=list.slice().sort((a,b)=>b.actual-a.actual);
+    for(const r of sorted) line(host,r.g.name,r.dept+' · '+(r.rate?fmtUSD(r.rate)+'/mo':'No recurring estimate'),fmtUSD(r.actual),sorted[0].actual,()=>openModal(r.g.name));
+    if(!list.length) el(host,'p','No matching charges.','cap');
+  }
+  function agenda(limit){
+    if(yearIsPast()){note('Select the current year for upcoming renewals.');return;}
+    title('Next 90 days');
+    note('Listed dates only. Estimates use the latest charge. Check contract notice periods before deciding.');
+    let previous='';
+    for(const e of due.slice(0,limit)){
+      const month=e.date.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+      if(month!==previous) el(panel,'h4',month);
+      previous=month;
+      line(panel,e.date.getDate()+' · '+e.name,(byName.get(e.name).g.poc||'Owner missing')+' · '+e.days+' days left'+(e.recurring?' · monthly':''),e.cost?fmtUSD(e.cost):'Unpriced',0,()=>openModal(e.name));
+    }
+    if(!due.length) note('No upcoming dates recorded for this selection.');
+  }
+  if(page==='calendar'){
+    if(!yearIsPast()){
+      metric('Listed renewals',due.length);
+      metric('Known estimates',fmtUSD(sum(due,e=>e.cost||0)));
+      metric('Unpriced',due.filter(e=>!e.cost).length);
+    }
+    agenda(due.length);
+    title('Dates to check');
+    for(const r of rows.filter(r=>r.rate&&!parseRenewals(r.g.renewalDate).length)) line(panel,r.g.name,r.g.poc||'Owner missing','Review date',0,()=>openModal(r.g.name));
+    return;
+  }
+
+  metric('Recorded spend',fmtUSD(total));
+  metric('Recurring per month',fmtUSD(run));
+  if(page==='cloud') {
+    metric('Infrastructure',fmtUSD(sum(rows.filter(r=>r.group==='Infrastructure'),r=>r.actual)));
+    metric('AI tools & models',fmtUSD(sum(rows.filter(r=>r.group==='AI'),r=>r.actual)));
+    note('Based on mapped product names. Unmapped products are excluded.');
+  }
+  if(page==='executive'||page==='departments'){
+    metric('Annualized recurring',fmtUSD(run*12));
+    const result=metric('Closed months vs budget','Enter budget');
+    const label=el(panel,'label','Monthly budget scenario for this selection (USD) ');
+    const input=el(label,'input');
+    input.type='number';input.min='0';input.placeholder='Optional';
+    input.value=saved||'';
+    input.oninput=()=>{
+      const full=months.filter(m=>m<closed);
+      const diff=sum(rows,r=>sum(full,m=>r.g[m]||0))-Number(input.value)*full.length;
+      result.textContent=!full.length?'No closed months':!input.value||Number(input.value)<0?'Enter budget':fmtUSD(Math.abs(diff))+(diff>0?' over':diff<0?' under':' on plan');
+    };
+    input.oninput();
+    note('Temporary scenario across '+months.filter(m=>m<closed).length+' closed months with data. Annualized recurring cost excludes one-time spend.');
+  }
+  if(page==='departments'||page==='portfolio'){
+    const ranked=[...groups].map(([name,list])=>({name,list,value:sum(list,r=>r.actual)})).sort((a,b)=>b.value-a.value);
+    metric(page==='portfolio'?'Vendors':'Departments',ranked.length);
+    title('Spend and share by '+(page==='portfolio'?'vendor':'department'));
+    note('Expand a row to inspect applications. Shared team labels remain separate.');
+    for(const r of ranked){
+      const det=el(panel,'details');
+      const summary=el(det,'summary');
+      line(summary,r.name,pct(r.value)+' · '+r.list.length+' records · '+fmtUSD(sum(r.list,x=>x.rate))+'/mo',fmtUSD(r.value),ranked[0].value);
+      apps(det,r.list);
+    }
+    return;
+  }
+  if(page==='executive'||page==='cloud'){
+    title('Monthly spend');
+    const values=months.map(m=>sum(rows,r=>r.g[m]||0));
+    months.forEach((m,i)=>line(panel,monthLabel(m),m===closed?'Partial month':'Recorded charges',fmtUSD(values[i]),Math.max(...values),()=>{
+      const detail=$('#rpMonth');
+      detail.replaceChildren();
+      el(detail,'h4',monthLabel(m));
+      apps(detail,rows.filter(r=>r.g[m]).map(r=>({...r,actual:r.g[m]})));
+      detail.scrollIntoView({block:'nearest'});
+    }));
+    el(panel,'div').id='rpMonth';
+    if(page==='cloud'){
+      for(const group of ['Infrastructure','AI']){
+        title(group);
+        apps(panel,rows.filter(r=>r.group===group));
+      }
+      return;
+    }
+    agenda(4);
+  }
+  title('Largest increases · '+monthLabel(prior)+' to '+monthLabel(last));
+  const rising=rows.filter(r=>r.change>0).sort((a,b)=>b.change-a.change);
+  note('Only products with charges in both months are compared. Increases need review before savings can be estimated.');
+  if(!rising.length) note('No comparable increases.');
+  for(const r of rising.slice(0,page==='executive'?5:rows.length)) line(panel,r.g.name,fmtUSD(r.g[prior])+' → '+fmtUSD(r.g[last]),'+'+fmtUSD(r.change),0,()=>openModal(r.g.name,last));
+  if(page==='optimize'){
+    const review=rows.filter(r=>r.rate&&(!r.g.poc||!parseRenewals(r.g.renewalDate).length)).sort((a,b)=>b.rate-a.rate);
+    metric('Missing owner or date',review.length);
+    title('Recurring costs to verify');
+    for(const r of review) line(panel,r.g.name,[!r.g.poc?'Owner missing':'',!parseRenewals(r.g.renewalDate).length?'Date missing':''].filter(Boolean).join(' · '),fmtUSD(r.rate)+'/mo',0,()=>openModal(r.g.name));
+    title('Multiple products from one vendor');
+    const vendors=new Set(rows.filter(r=>r.rate).map(r=>r.vendor));
+    for(const vendor of vendors){
+      const list=rows.filter(r=>r.vendor===vendor&&r.rate);
+      if(list.length>1){el(panel,'h4',vendor);apps(panel,list);}
+    }
+  }
+}
+
 const PAGES = {
   overview:     { title: 'Overview',           sub: 'Actual spend, what moved it, and where the money goes · all figures in $ (USD)' },
+  executive: {"title":"Executive Overview","sub":"Actuals, monthly budget scenario and upcoming decisions"},
+  cloud: {"title":"Cloud & AI Spend","sub":"Infrastructure, models and AI tools by application"},
+  optimize: {"title":"Cost Optimization","sub":"Review recurring charges and recent increases"},
+  calendar: {"title":"Renewal Calendar","sub":"Recorded dates and estimated charges by month"},
+  departments: {"title":"Department Analysis","sub":"Team allocations across applications and hardware"},
+  portfolio: {"title":"Vendor Portfolio","sub":"Application spend grouped by supplier"},
   applications: { title: 'Applications',       sub: 'Every app the sheet tracks: what it costs, what it runs at, when it renews, who owns it' },
   renewals:     { title: 'Renewals',           sub: 'What renews next, what it is expected to cost, and what still needs pricing' },
   invoices:     { title: 'Invoices',           sub: 'Which recorded charges have an invoice on file, and which do not' },
@@ -2775,6 +2991,7 @@ function routeTo(page, { replace } = {}){
 function showPage(page){
   const name = PAGES[page] ? page : DEFAULT_PAGE;
   currentPage = name;
+  drawReport();
   // Scoped to the content: the nav buttons carry data-page too, and hiding
   // those hid the navigation itself.
   document.querySelectorAll('main [data-page]').forEach(el => {
@@ -3381,7 +3598,7 @@ function invVisibleRows(){
   const q = (($('#invSearch')||{}).value || '').trim().toLowerCase();
   const todayKey = viewMonthKey(0);
   const months = invMonths();
-  const has = (row, state) => months.some(m => invCellState(row, m, todayKey) === state);
+  const has = (row, state) => months.some(m => m <= todayKey && invCellState(row, m, todayKey) === state);
 
   return invBuildRows().filter(row=>{
     const hay = [row.name, row.dept||'', ...(row.folders||[])].join(' ').toLowerCase();
@@ -3410,7 +3627,45 @@ function invFocusKeepsFile(f, monthSet){
   }
 }
 
+function invoicePriorities(rows, months, today){
+  const gaps = [];
+  for (const row of rows) for (const month of months){
+    if (invCellState(row, month, today) === 'missing')
+      gaps.push({name: row.name, month, amount: row.sheet[month]});
+  }
+  return gaps.sort((a,b)=>b.amount-a.amount || a.month.localeCompare(b.month) || a.name.localeCompare(b.name));
+}
+
+function showInvoicePriorities(rows, months, today){
+  const panel = $('#invoicePriorities');
+  panel.replaceChildren();
+  panel.hidden = true;
+  if (invTab === 'files') return;
+  const gaps = invoicePriorities(rows, months, today);
+  if (!gaps.length) return;
+  panel.hidden = false;
+  const heading = document.createElement('h4');
+  heading.textContent = 'Largest charges without invoices';
+  const note = document.createElement('p');
+  note.className = 'cap';
+  note.textContent = 'Showing ' + Math.min(5,gaps.length) + ' of ' + gaps.length + ' missing months in visible rows. Select a charge to review its billing month.';
+  panel.append(heading,note);
+  for (const gap of gaps.slice(0,5)){
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ghost';
+    for (const value of [gap.name,monthLabel(gap.month),fmtUSD(gap.amount)]){
+      const part = document.createElement('span');
+      part.textContent = value;
+      button.append(part);
+    }
+    button.onclick = () => openModal(gap.name,gap.month);
+    panel.append(button);
+  }
+}
+
 function drawInvoices(){
+  $('#invoicePriorities').hidden = true;
   const statusEl = $('#invStatus');
   if (!statusEl) return;
 
@@ -3451,6 +3706,7 @@ function drawInvoices(){
   let charged = 0, covered = 0, extra = 0, missingValue = 0;
   for (const row of allRows){
     for (const m of months){
+      if (m > todayKey) continue;
       const st = invCellState(row, m, todayKey);
       if (st === 'have'){ charged++; covered++; }
       else if (st === 'missing'){ charged++; missingValue += (row.sheet && row.sheet[m]) || 0; }
@@ -3508,6 +3764,7 @@ function drawInvoices(){
 
   const rows = invVisibleRows();
   $('#invCount').textContent = `${rows.length} app${rows.length===1?'':'s'}`;
+  showInvoicePriorities(rows, months, todayKey);
 
   const focusEl = $('#invFocusNote');
   if (invFocus){
