@@ -109,7 +109,9 @@ test('the checklist and the drill-down read the unfiltered pivot', () => {
   assert.match(html, /const g = \(window\.PIVOT_ALL\|\|window\.PIVOTED\|\|\[\]\)\.find\(x=>x\.name===name\)/,
     'a renewal or invoice cell still opens its app while an unrelated search is active');
   assert.match(html, /window\.PIVOT_ALL = buildPivot\(all, \{\}\);/);
-  assert.match(html, /let pivoted = \(t \|\| d \|\| q\) \? buildPivot\(all, \{ t, d, q \}\) : window\.PIVOT_ALL\.slice\(\);/);
+  // The source, not the exact filter list: another filter joining it is not
+  // a regression, an unfiltered pivot being read from the filtered one is.
+  assert.match(html, /let pivoted = \([^)]*\) \? buildPivot\(all, \{[^}]*\}\) : window\.PIVOT_ALL\.slice\(\);/);
 });
 
 test('no charged month reports no coverage, never 100%', () => {
@@ -529,7 +531,7 @@ test('payment method reaches the drill-down, the sheet column and all', () => {
 // in their head.
 
 const MT = (() => {
-  const a = html.indexOf('function breakdownTotals(rows, months){'), b = html.indexOf('\nfunction draw()', a);
+  const a = html.indexOf('function breakdownTotals(rows, months'), b = html.indexOf('\nfunction draw()', a);
   return new Function(`
     const ALL_MONTHS = ['2026-07','2026-08','2026-09'];
     ${html.slice(a, b)}
@@ -566,7 +568,7 @@ test('the grand total is the Total column added up, not the months', () => {
 });
 
 test('the Total row follows the filters and flags the part-billed month', () => {
-  assert.match(html, /const foot = breakdownTotals\(pivoted, months\);/, 'the rows on screen, over the months on screen');
+  assert.match(html, /const foot = breakdownTotals\(pivoted, months[,)]/, 'the rows on screen, over the months on screen');
   // A second monthTotals() would have quietly replaced the one the trend chart
   // calls, and the charts are stubbed in the browser harness, so nothing would
   // have looked wrong until the chart was read.
@@ -581,7 +583,7 @@ test('the Total row follows the filters and flags the part-billed month', () => 
   // scroll to find.
   assert.match(html, /tfoot td\{position:sticky;bottom:0/);
   // And the export carries the same row.
-  assert.match(html, /const ft = breakdownTotals\(rows, months\);/);
+  assert.match(html, /const ft = breakdownTotals\(rows, months[,)]/);
 });
 
 // --- Pages that fill the window ----------------------------------------------
