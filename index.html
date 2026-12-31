@@ -356,6 +356,11 @@
     body.page-fill main{flex:1 1 auto;min-height:0;overflow:hidden}
     #dash{min-height:0}
     .card.fill{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+    .stalebuild{display:block;width:100%;margin-top:8px;padding:6px 8px;border:1px solid var(--line2);
+      border-radius:var(--radius-control);background:var(--panel2);color:var(--warn);
+      font:500 11.5px/1.35 inherit;text-align:left;cursor:pointer}
+    .stalebuild:hover{background:var(--row-hover)}
+    .stalebuild[hidden]{display:none}
     .card.fill .tblwrap,.card.fill .loginwrap,.card.fill .renewals,.card.fill .inv-grid,.card.fill .inv-files,.card.fill .ov{
       max-height:none;flex:1 1 auto;min-height:0;overflow:auto}
     /* The Activity feed is the card's own child rather than a wrapper around
@@ -711,6 +716,7 @@ button.rpLine:hover,summary:hover{background:var(--row-hover);color:var(--txt)}
   <div class="side-foot">
     <div class="who" id="whoami"></div>
     <div class="sub"><span class="dot" id="syncDot"></span><span id="syncLabel">Connecting to SharePoint…</span></div>
+    <button class="stalebuild" id="staleBuild" hidden>A newer version is live — reload</button>
   </div>
 </aside>
 <div class="content">
@@ -1127,6 +1133,8 @@ readPalette();
 let charts = {};
 let appRows = [];      // from live API (always USD)
 let lastSyncedAt = null;
+// The build this page was loaded with, learned from its first sync.
+let PAGE_BUILD = null;
 
 function monthLabel(ym){
   const p = String(ym).split('-'); if (p.length<2) return ym;
@@ -1486,11 +1494,20 @@ async function syncFromApi(manual){
     window.SHEET_ROWS = json.appRows || [];
     lastSyncedAt = json.syncedAt ? new Date(json.syncedAt) : new Date();
     $('#syncDot').classList.remove('err');
+    // Which build the page itself is running. There is no build step here —
+    // index.html is served as written — so the page cannot carry its own
+    // version. It takes the build of its first sync as its own; if a later
+    // sync reports a different one, the server has moved on and this page
+    // has not. That happens with a tab left open across a deploy, and for
+    // good with a bookmarked deployment-specific Vercel hostname, which
+    // pins one build for ever. Both look exactly like the current page.
+    if (json.build && !PAGE_BUILD) PAGE_BUILD = json.build;
+    if (json.build && PAGE_BUILD && json.build !== PAGE_BUILD) $('#staleBuild').hidden = false;
     // Which worksheet these figures came from. The workbook can hold more than
     // one Spendings sheet — a hidden, empty "Spendings 2027" was picked over
     // "Spendings 2026" and the dashboard went blank with nothing to say why.
     // Naming the sheet makes the next wrong pick visible at a glance.
-    $('#syncLabel').textContent = `Synced from SharePoint · ${lastSyncedAt.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} (${appRows.length} records${json.sheet ? ` · ${json.sheet}` : ''})`;
+    $('#syncLabel').textContent = `Synced from SharePoint · ${lastSyncedAt.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} (${appRows.length} records${json.sheet ? ` · ${json.sheet}` : ''}${json.build ? ` · build ${json.build}` : ''})`;
     $('#banner').style.display='none';
     $('#loading').classList.add('hidden');
     $('#dash').classList.remove('hidden');
@@ -1504,6 +1521,9 @@ async function syncFromApi(manual){
   }
 }
 $('#refreshBtn').onclick = () => syncFromApi(true);
+// Refresh now re-reads the sheet; this re-reads the page itself, which is a
+// different thing and the only cure for a page older than the deployment.
+$('#staleBuild').onclick = () => location.reload();
 syncFromApi(false);
 setInterval(() => syncFromApi(false), 5*60*1000);
 
@@ -2718,7 +2738,7 @@ function draw(){
   }).join('') || '<div class="cap" style="text-align:center;padding:20px">No matching records</div>';
 
   const sum = pivoted.reduce((s,g)=>s+windowedTotal(g, months),0);
-  $('#rowCount').textContent = `${pivoted.length} apps · ${fmtUSD(sum)}`
+  $('#rowCount').textContent = `${pivoted.length} app${pivoted.length===1?'':'s'} · ${fmtUSD(sum)}`
     + (hiddenByStage ? ` · ${hiddenByStage} hidden` : '');
   window.PIVOTED = pivoted;
   drawOverview(pivoted, all, rate);

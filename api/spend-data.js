@@ -2,6 +2,14 @@ const XLSX = require('xlsx');
 const { getGraphToken, resolveDriveId, encodeGraphPath, graphFetch } = require('../lib/graph');
 const { pickSpendSheet } = require('../lib/excel');
 
+// Which build is answering. index.html is one static file with no build
+// step, so it cannot carry its own version; the API reports it instead and
+// the page compares. A deployment-specific Vercel hostname stays live for
+// ever and pins one build, and a tab left open keeps the build it loaded
+// with — both look exactly like the current page, which is how a shipped
+// change was once reported as missing.
+const BUILD = (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7) || 'dev';
+
 const MONTH_RE = /^([A-Za-z]{3})-(\d{2})$/;
 const MONTH_MAP = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
 
@@ -212,7 +220,7 @@ module.exports = async (req, res) => {
       const token = await getGraphToken();
       const buffer = await downloadWorkbook(token);
       const { sheet, columns, rows } = parseLoginSheet(buffer);
-      const payload = { syncedAt: new Date().toISOString(), source: 'sharepoint', sheet, columns, rowCount: rows.length, rows };
+      const payload = { syncedAt: new Date().toISOString(), source: 'sharepoint', build: BUILD, sheet, columns, rowCount: rows.length, rows };
       loginCache = { data: payload, expiresAt: now + CACHE_TTL_MS };
       res.setHeader('X-Cache', 'MISS');
       res.status(200).json(payload);
@@ -230,7 +238,7 @@ module.exports = async (req, res) => {
     // `sheet` so the page can say which worksheet these figures came from. A
     // workbook with more than one Spendings sheet picked the wrong one once,
     // and the dashboard had no way to show that it had.
-    const payload = { syncedAt: new Date().toISOString(), source: 'sharepoint', sheet, rowCount: rows.length, rows, apps, appRows };
+    const payload = { syncedAt: new Date().toISOString(), source: 'sharepoint', build: BUILD, sheet, rowCount: rows.length, rows, apps, appRows };
     cache = { data: payload, expiresAt: now + CACHE_TTL_MS };
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Cache', 'MISS');
