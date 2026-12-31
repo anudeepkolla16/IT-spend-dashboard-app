@@ -101,7 +101,8 @@ test('the filter narrows the footer, the chip and the export, not just the rows'
   // All four read window.PIVOTED / the local `pivoted`, which the filter
   // rebinds before any of them are built. The guard is that `filtered`, not
   // the old `(t||d||q)`, decides the footer's "matching".
-  assert.ok(/const filtered = !!\(t \|\| d \|\| q \|\| stage\);/.test(html));
+  // The field, not the whole list: another filter joining it is not a regression.
+  assert.ok(/const filtered = !!\([^)]*\bstage\b[^)]*\);/.test(html));
   assert.ok(/\$\{\s*filtered \? ' matching' : ''\}/.test(html));
   assert.ok(/hiddenByStage \? ` · \$\{hiddenByStage\} hidden`/.test(html));
   assert.ok(/pivoted = filterByStage\(pivoted, stage, rate\);/.test(html));
@@ -119,5 +120,6 @@ test('the stage never reaches PIVOT_ALL, which the whole-sheet measures read', (
 test('the chosen stage survives a reload, like the other filters', () => {
   assert.ok(/if \(stage\) q\.set\('stage', stage\);/.test(html));
   assert.ok(/set\('#fStage', params\.get\('stage'\) \|\| ''\);/.test(html));
-  assert.ok(/\['#fType','#fStage','#fDept'\]\.forEach/.test(html));
+  // Its presence in the redraw list, not the list's exact membership.
+  assert.ok(/\[[^\]]*'#fStage'[^\]]*\]\.forEach\(s=>\$\(s\)\.onchange=draw\)/.test(html));
 });
