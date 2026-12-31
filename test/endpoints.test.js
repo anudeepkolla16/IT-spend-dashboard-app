@@ -414,7 +414,9 @@ test('spend-data picks the sheet rather than taking the first one', () => {
 test('the page is told which sheet the figures came from', () => {
   // A wrong pick was invisible: the dashboard just had no numbers in it.
   const api = readRepo('api/spend-data.js');
-  assert.match(api, /source: 'sharepoint', sheet,/);
+  // The field, not its position in the object literal: adding another field
+  // beside it is not a regression.
+  assert.match(api, /const payload = \{[^}]*\bsheet,/);
   const html = readRepo('index.html');
   assert.match(html, /\$\{json\.sheet \? ` · \$\{json\.sheet\}` : ''\}/);
 });
